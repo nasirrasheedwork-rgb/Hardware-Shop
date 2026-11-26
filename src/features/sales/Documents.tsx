@@ -1,0 +1,356 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { FileText, Plus, Printer, RotateCcw, Send } from 'lucide-react'
+import { toast } from 'sonner'
+import {
+  active,
+  dayLabel,
+  matches,
+  money,
+  paisa,
+  shopDay,
+  type Row,
+} from '../../lib/db'
+import {
+  Badge,
+  Button,
+  DateFilter,
+  Field,
+  GridTable,
+  InvoiceRows,
+  Modal,
+  Page,
+  Panel,
+  Print,
+  share,
+} from '../../components/ui'
+import { reverseDocument, type Session } from './transactions'
+export const docLabels: Record<string, string> = {
+  sale: 'Sale',
+  quotation: 'Quotation',
+  held: 'Held bill',
+  purchase: 'Purchase',
+  return: 'Sale return',
+  purchase_return: 'Purchase return',
+  payment: 'Payment receipt',
+}
+export function Documents({
+  rows,
+  session,
+  quotes = false,
+}: {
+  rows: Row[]
+  session: Session
+  quotes?: boolean
+}) {
+  const [params, setParams] = useSearchParams(),
+    nav = useNavigate(),
+    [query, setQuery] = useState(''),
+    [type, setType] = useState(quotes ? 'quotation' : params.get('type') || ''),
+    [from, setFrom] = useState(''),
+    [to, setTo] = useState(''),
+    [printing, setPrinting] = useState(''),
+    [reversing, setReversing] = useState('')
+  const shop = active(rows, 'settings').find((r) => r.data.ref === 'shop')
+  const docs = rows.filter(
+    (r) =>
+      !r.deleted_at &&
+      docLabels[r.kind] &&
+      (r.kind !== 'payment' || !r.data.ref),
+  )
+  const doc = docs.find((r) => r.id === params.get('document')),
+    party = (r: Row) =>
+      rows.find(
+        (p) => p.id === (r.data.customer || r.data.supplier || r.data.party),
+      )
+  const found = docs
+    .filter(
+      (r) =>
+        (!type || r.kind === type) &&
+        matches(
+          query,
+          r.data.code,
+          r.data.bill,
+          party(r)?.data.name,
+          docLabels[r.kind],
+        ) &&
+        (!from || (r.data.date || '') >= from) &&
+        (!to || (r.data.date || '') <= to),
+    )
+    .sort(
+      (a, b) =>
+        (b.data.date || '').localeCompare(a.data.date || '') ||
+        b.created_at.localeCompare(a.created_at),
+    )
+  const print = (format: string) => {
+    setPrinting(format)
+    setTimeout(() => window.print(), 160)
+  }
+  useEffect(() => {
+    if (doc && params.get('print')) {
+      print(shop?.data.format || '80mm')
+      setParams({ document: doc.id }, { replace: true })
+    }
+  }, [doc?.id])
+  const close = () => {
+    setParams({})
+    setReversing('')
+    setPrinting('')
+  }
+  const runReverse = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    if (!doc) return
+    const f = new FormData(e.currentTarget)
+    try {
+      const id = await reverseDocument(
+        session,
+        doc.id,
+        (doc.data.lines || []).map((_, i) => Number(f.get('qty' + i) || 0)),
+        String(f.get('reason') || ''),
+        reversing === 'void',
+        paisa(f.get('refund')),
+      )
+      setReversing('')
+      setParams({ document: id })
+      toast.success('Reversal saved.')
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+  return (
+    <>
+      <Page
+        title={quotes ? 'Quotations' : 'Sales slips'}
+        subtitle={
+          quotes
+            ? 'Prepare estimates and convert them to sales.'
+            : 'Search invoices, purchases, returns and receipts.'
+        }
+        actions={
+          <Button
+            primary
+            onClick={() => nav(quotes ? '/sale?mode=quote' : '/sale')}
+          >
+            <Plus size={16} /> {quotes ? 'New quotation' : 'New sale'}
+          </Button>
+        }
+      />
+      <Panel title={quotes ? 'Quotation register' : 'Document register'}>
+        <div className="toolbar">
+          <input
+            placeholder="Search invoice or party…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <select
+            aria-label="Document type"
+            value={type}
+            onChange={(e) => setType(e.target.value)}
+          >
+            <option value="">All documents</option>
+            {Object.entries(docLabels).map(([v, l]) => (
+              <option key={v} value={v}>
+                {l}
+              </option>
+            ))}
+          </select>
+          <DateFilter
+            from={from}
+            to={to}
+            change={(a, b) => {
+              setFrom(a)
+              setTo(b)
+            }}
+          />
+        </div>
+        <GridTable
+          head={['Reference', 'Document', 'Party', 'Date', 'Total', 'Status']}
+          body={found.slice(0, 500).map((r) => {
+            const d = r.data,
+              status =
+                d.status === 'Voided' || d.status === 'Converted'
+                  ? d.status
+                  : r.kind === 'sale' || r.kind === 'purchase'
+                    ? (d.total || 0) <= (d.paid || 0)
+                      ? 'Paid'
+                      : d.paid
+                        ? 'Partial'
+                        : 'Credit'
+                    : d.status || 'Recorded'
+            return [
+              <button
+                className="text-button"
+                onClick={() => setParams({ document: r.id })}
+              >
+                <FileText size={16} />
+                {d.code}
+              </button>,
+              docLabels[r.kind],
+              party(r)?.data.name || 'Walk-in',
+              dayLabel(d.date || shopDay()),
+              money(d.total ?? d.amount),
+              <Badge
+                tone={
+                  status === 'Paid'
+                    ? 'success'
+                    : status === 'Partial'
+                      ? 'warning'
+                      : status === 'Voided'
+                        ? 'danger'
+                        : 'info'
+                }
+              >
+                {status}
+              </Badge>,
+            ]
+          })}
+        />
+      </Panel>
+      {doc && !reversing && (
+        <Modal
+          title={
+            (docLabels[doc.kind] || 'Document') + ' ' + (doc.data.code || '')
+          }
+          close={close}
+        >
+          <p>
+            {party(doc)?.data.name || 'Walk-in'} ·{' '}
+            {dayLabel(doc.data.date || shopDay())} ·{' '}
+            {doc.data.status || 'Recorded'}
+          </p>
+          <GridTable
+            head={['Item', 'Quantity', 'Rate', 'Amount']}
+            body={InvoiceRows(doc, shop?.data.showPrevious !== false)}
+          />
+          {doc.data.reason && <p>{doc.data.reason}</p>}
+          <div className="actions">
+            <Button onClick={() => print('80mm')}>
+              <Printer size={16} /> Print 80mm
+            </Button>
+            <Button onClick={() => print('A4')}>Print A4 / PDF</Button>
+            {doc.data.lines?.length && (
+              <Button onClick={() => print('Gate pass')}>Delivery slip</Button>
+            )}
+            {doc.kind === 'sale' && (
+              <Button primary onClick={() => nav('/sale')}>
+                New sale
+              </Button>
+            )}
+            <Button
+              onClick={() =>
+                share(
+                  party(doc)?.data.phone,
+                  (docLabels[doc.kind] || 'Document') +
+                    ' ' +
+                    doc.data.code +
+                    ' · ' +
+                    money(doc.data.total ?? doc.data.amount),
+                )
+              }
+            >
+              <Send size={16} /> WhatsApp
+            </Button>
+            {session.owner &&
+              ['sale', 'purchase'].includes(doc.kind) &&
+              doc.data.status !== 'Voided' && (
+                <>
+                  <Button onClick={() => setReversing('return')}>
+                    <RotateCcw size={16} /> Return
+                  </Button>
+                  <Button onClick={() => setReversing('void')}>Void</Button>
+                </>
+              )}
+            {['held', 'quotation'].includes(doc.kind) &&
+              doc.data.status !== 'Converted' && (
+                <Button primary onClick={() => nav('/sale?source=' + doc.id)}>
+                  {doc.kind === 'held' ? 'Resume bill' : 'Convert to sale'}
+                </Button>
+              )}
+          </div>
+        </Modal>
+      )}
+      {doc && reversing && (
+        <Modal
+          title={reversing === 'void' ? 'Void document' : 'Return materials'}
+          close={() => setReversing('')}
+        >
+          <form onSubmit={runReverse}>
+            {reversing !== 'void' &&
+              (doc.data.lines || []).map((l, i) => (
+                <Field key={i} label={l.name + ' · ' + l.qty + ' ' + l.unit}>
+                  <input
+                    name={'qty' + i}
+                    type="number"
+                    min="0"
+                    max={l.qty}
+                    step="any"
+                    defaultValue="0"
+                  />
+                </Field>
+              ))}
+            {reversing !== 'void' && (
+              <Field label="Cash refunded or received">
+                <input
+                  name="refund"
+                  type="number"
+                  min="0"
+                  step=".01"
+                  defaultValue="0"
+                />
+              </Field>
+            )}
+            <Field label="Reason">
+              <textarea name="reason" required />
+            </Field>
+            <button className="primary">
+              {reversing === 'void' ? 'Void and reverse' : 'Save return'}
+            </button>
+          </form>
+        </Modal>
+      )}
+      {doc && printing && (
+        <Print
+          shop={shop}
+          meta={
+            <p>
+              {new Date(doc.created_at).toLocaleTimeString('en-PK', {
+                timeZone: 'Asia/Karachi',
+                hour: 'numeric',
+                minute: '2-digit',
+              })}{' '}
+              ? Operator {doc.created_by.slice(0, 8)}
+            </p>
+          }
+          title={
+            (printing === 'Gate pass' ? 'Delivery slip' : docLabels[doc.kind]) +
+            ' ' +
+            doc.data.code +
+            ' · ' +
+            dayLabel(doc.data.date || shopDay()) +
+            ' · ' +
+            (party(doc)?.data.name || 'Walk-in')
+          }
+          thermal={printing === '80mm'}
+          signature={printing !== '80mm'}
+          head={
+            printing === 'Gate pass'
+              ? ['Item', 'Quantity']
+              : ['Item', 'Quantity', 'Rate', 'Amount']
+          }
+          rows={
+            printing === 'Gate pass'
+              ? [
+                  ...(doc.data.lines || [])
+                    .filter((l) => l.qty > 0)
+                    .map((l) => [l.name, l.qty + ' ' + l.unit]),
+                  ['Vehicle', doc.data.vehicle],
+                  ['Driver', doc.data.driver],
+                  ['Site', doc.data.site],
+                ]
+              : InvoiceRows(doc, shop?.data.showPrevious !== false)
+          }
+        />
+      )}
+    </>
+  )
+}
