@@ -1,3 +1,4 @@
+import { banks } from '../../lib/db/banks'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Search,
@@ -59,6 +60,10 @@ export function Checkout({
     [discount, setDiscount] = useState((initial?.data.discount || 0) / 100),
     [percent, setPercent] = useState(false)
   const paymentMethods = availableMethods(rows)
+  const accounts = banks(rows)
+  const [bank, setBank] = useState('')
+  const [secondBank, setSecondBank] = useState('')
+  const [creditBank, setCreditBank] = useState(initial?.data.creditBank || '')
   const [method, setMethod] = useState('Cash'),
     [received, setReceived] = useState(''),
     [second, setSecond] = useState(
@@ -175,18 +180,29 @@ export function Checkout({
     percent ? Math.round((base * discount) / 100) : paisa(discount),
     nearest,
   )
-  const secondPaid = split ? paisa(Number(secondValue)) : 0
-  const tender =
+  const clamp = (value: string, limit: number) =>
+    Math.min(limit, Math.max(0, paisa(Number(value)) || 0))
+  const cappedInput = (value: string, limit: number) =>
+    value === '' ? '' : String(clamp(value, limit) / 100)
+  const firstPaid =
     method === 'Credit'
       ? 0
-      : received === ''
-        ? Math.max(0, totals.total - secondPaid)
-        : paisa(Number(received))
-  const firstPaid =
-    method === 'Cash'
-      ? Math.min(tender, Math.max(0, totals.total - secondPaid))
-      : tender
+      : received === '' && !split
+        ? totals.total
+        : clamp(received, totals.total)
+  const secondLimit = totals.total - firstPaid
+  const secondPaid =
+    split && second !== 'Credit' && method !== 'Credit'
+      ? clamp(secondValue, secondLimit)
+      : 0
   const paid = firstPaid + secondPaid
+  const outstanding = totals.total - paid
+  const bankOptions = accounts.map((account) => (
+    <option key={account.id} value={account.id}>
+      {account.data.name}
+    </option>
+  ))
+  const showSecond = split && method !== 'Credit'
   const save = async (kind: Mode | 'held', print = false, accepted = false) => {
     if (saving.current) return
     saving.current = true
@@ -202,9 +218,22 @@ export function Checkout({
           supplier: purchase ? party || undefined : undefined,
           date: del.date || shopDay(),
           splits: [
-            { method, amount: firstPaid },
-            ...(split ? [{ method: second, amount: secondPaid }] : []),
+            {
+              method,
+              amount: firstPaid,
+              bank: method === 'Bank' ? bank : undefined,
+            },
+            ...(showSecond
+              ? [
+                  {
+                    method: second,
+                    amount: secondPaid,
+                    bank: second === 'Bank' ? secondBank : undefined,
+                  },
+                ]
+              : []),
           ],
+          creditBank: !purchase && outstanding > 0 ? creditBank : undefined,
           cheque,
           due,
         },
@@ -591,9 +620,12 @@ export function Checkout({
                   <button
                     className={method === m ? 'selected' : ''}
                     key={m}
-                    onClick={() => setMethod(m)}
+                    onClick={() => {
+                      setMethod(m)
+                      if (m === 'Credit') setSplit(false)
+                    }}
                   >
-                    {m}
+                    {m === 'Credit' ? 'Credit (Udhar)' : m}
                   </button>
                 ))}
               </div>
@@ -604,48 +636,105 @@ export function Checkout({
                       type="number"
                       min="0"
                       step=".01"
-                      placeholder={(
-                        Math.max(0, totals.total - secondPaid) / 100
-                      ).toFixed(2)}
-                      value={received}
-                      onChange={(e) => setReceived(e.target.value)}
+                      max={totals.total / 100}
+                      placeholder={
+                        split ? '0' : (totals.total / 100).toFixed(2)
+                      }
+                      value={cappedInput(received, totals.total)}
+                      onChange={(e) => {
+                        const next = cappedInput(e.target.value, totals.total)
+                        setReceived(next)
+                        setSecondValue((current) =>
+                          cappedInput(
+                            current,
+                            totals.total - clamp(next, totals.total),
+                          ),
+                        )
+                      }}
                     />
                   </Field>
                 )}
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={split}
-                    onChange={(e) => setSplit(e.target.checked)}
-                  />{' '}
-                  Split payment
-                </label>
-                {split && (
+                {method === 'Bank' && (
+                  <Field label="Bank account">
+                    <select
+                      aria-label="Bank account"
+                      value={bank}
+                      onChange={(e) => setBank(e.target.value)}
+                    >
+                      <option value="">Choose bank account</option>
+                      {bankOptions}
+                    </select>
+                  </Field>
+                )}
+                {method !== 'Credit' && (
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={split}
+                      onChange={(e) => setSplit(e.target.checked)}
+                    />{' '}
+                    Split payment
+                  </label>
+                )}
+                {showSecond && (
                   <>
                     <Field label="Second method">
                       <select
+                        aria-label="Second method"
                         value={second}
                         onChange={(e) => setSecond(e.target.value)}
                       >
-                        {paymentMethods
-                          .filter((m) => m !== 'Credit')
-                          .map((m) => (
-                            <option key={m}>{m}</option>
-                          ))}
+                        {paymentMethods.map((m) => (
+                          <option key={m} value={m}>
+                            {m === 'Credit' ? 'Credit (Udhar)' : m}
+                          </option>
+                        ))}
                       </select>
                     </Field>
-                    <Field label="Second amount">
-                      <input
-                        type="number"
-                        min="0"
-                        step=".01"
-                        value={secondValue}
-                        onChange={(e) => setSecondValue(e.target.value)}
-                      />
-                    </Field>
+                    {second !== 'Credit' && (
+                      <Field label="Second amount">
+                        <input
+                          type="number"
+                          min="0"
+                          step=".01"
+                          max={secondLimit / 100}
+                          value={cappedInput(secondValue, secondLimit)}
+                          onChange={(e) =>
+                            setSecondValue(
+                              cappedInput(e.target.value, secondLimit),
+                            )
+                          }
+                        />
+                      </Field>
+                    )}
+                    {second === 'Bank' && (
+                      <Field label="Second bank account">
+                        <select
+                          aria-label="Second bank account"
+                          value={secondBank}
+                          onChange={(e) => setSecondBank(e.target.value)}
+                        >
+                          <option value="">Choose bank account</option>
+                          {bankOptions}
+                        </select>
+                      </Field>
+                    )}
                   </>
                 )}
-                {(method === 'Cheque' || (split && second === 'Cheque')) && (
+                {!purchase && outstanding > 0 && (
+                  <Field label="Udhar collection bank">
+                    <select
+                      aria-label="Udhar collection bank"
+                      value={creditBank}
+                      onChange={(e) => setCreditBank(e.target.value)}
+                    >
+                      <option value="">No assigned bank</option>
+                      {bankOptions}
+                    </select>
+                  </Field>
+                )}
+                {(method === 'Cheque' ||
+                  (showSecond && second === 'Cheque')) && (
                   <>
                     <Field label="Cheque number">
                       <input
@@ -665,8 +754,8 @@ export function Checkout({
               </div>
               <div className="bill-line-meta">
                 <span>
-                  Change{' '}
-                  <strong>{money(Math.max(0, tender - firstPaid))}</strong>
+                  {purchase ? 'Remaining balance' : 'Credit (Udhar)'}{' '}
+                  <strong>{money(outstanding)}</strong>
                 </span>
                 <span>
                   New balance{' '}

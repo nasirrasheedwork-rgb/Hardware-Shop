@@ -33,6 +33,7 @@ import {
   Page,
   Panel,
 } from '../../components/ui'
+import { BankAccounts } from './BankAccounts'
 import { Subcategories } from '../inventory/Subcategories'
 import { categorySubcategories } from '../inventory/catalog'
 import { expenses } from '../money/Money'
@@ -43,6 +44,7 @@ const settingTabs = [
   'Units and categories',
   'Expense categories',
   'Payment methods',
+  'Bank accounts',
   'Stock rules',
   'Appearance',
   'Language',
@@ -430,6 +432,9 @@ export function Settings({
                 )}
               </div>
             </>
+          )}
+          {tab === 'Bank accounts' && (
+            <BankAccounts rows={rows} session={session} />
           )}
           {tab === 'Units and categories' && (
             <>

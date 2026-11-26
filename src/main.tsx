@@ -87,7 +87,7 @@ const groups = [
   [
     'Main',
     [
-      ['Overview', '/', LayoutDashboard],
+      ['Dashboard', '/', LayoutDashboard],
       ['New sale', '/sale', ShoppingCart],
       ['Sales slips', '/slips', ReceiptText],
       ['Quotations', '/quotes', FileText],
@@ -131,7 +131,7 @@ const groups = [
 ] as const
 const navItems = groups.flatMap(([, items]) => [...items])
 const ur: Record<string, string> = {
-  Overview: 'جائزہ',
+  Dashboard: 'جائزہ',
   'New sale': 'نئی فروخت',
   'Sales slips': 'رسیدیں',
   Quotations: 'تخمینے',
@@ -503,7 +503,7 @@ function Shell({
       path === '/'
         ? location.pathname === '/'
         : location.pathname.startsWith(path),
-    )?.[0] || 'Overview'
+    )?.[0] || 'Dashboard'
   const t = (s: string) => (lang === 'ur' ? ur[s] || s : s)
   useEffect(() => {
     if (!session.cloud || !user) return
@@ -885,7 +885,7 @@ function Shell({
       </div>
       <nav className="bottom-tabs">
         {[
-          ['Overview', '/', LayoutDashboard],
+          ['Dashboard', '/', LayoutDashboard],
           ['New sale', '/sale', ShoppingCart],
           ['Products', '/products', Package],
           ['Khata', '/khata', BookOpen],

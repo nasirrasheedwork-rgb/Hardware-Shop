@@ -1,3 +1,9 @@
+import {
+  banks,
+  checkBank,
+  collectibleInvoices,
+  invoiceDue,
+} from '../../lib/db/banks'
 import { useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
@@ -558,8 +564,10 @@ export function Parties({
         <Modal title="Record payment" close={() => setPay(false)}>
           <PaymentForm
             rows={all}
+            records={rows}
             paymentMethods={availableMethods(rows)}
             party={party?.id}
+            initialInvoice={params.get('invoice') || undefined}
             session={session}
             onSave={(id) => {
               setPay(false)
@@ -573,7 +581,7 @@ export function Parties({
           title={'Account statement · ' + party.data.name}
           rows={printRows}
           head={ledgerHead}
-          shop={active(rows, 'settings')[0]}
+          shop={active(rows, 'settings').find((r) => r.data.ref === 'shop')}
           signature
         />
       )}
@@ -582,19 +590,38 @@ export function Parties({
 }
 function PaymentForm({
   rows,
+  records,
   party,
   session,
   onSave,
   paymentMethods,
+  initialInvoice,
 }: {
   rows: Row[]
+  records: Row[]
   party?: string
   session: Session
   onSave: (id: string) => void
   paymentMethods: string[]
+  initialInvoice?: string
 }) {
-  const [method, setMethod] = useState('Cash'),
-    [saving, setSaving] = useState(false)
+  const [accountId, setAccountId] = useState(party || '')
+  const [methodChoice, setMethod] = useState('Cash')
+  const [invoiceChoice, setInvoice] = useState(initialInvoice)
+  const [amount, setAmount] = useState('')
+  const [saving, setSaving] = useState(false)
+  const invoices = collectibleInvoices(records, accountId)
+  const invoice = invoices.find(
+    (row) => row.id === (invoiceChoice ?? invoices[0]?.id),
+  )
+  const method = invoice ? 'Bank' : methodChoice
+  const accounts = banks(records)
+  const assigned = accounts.find(
+    (account) => account.id === invoice?.data.creditBank,
+  )
+  const maximum = invoice
+    ? Math.min(invoiceDue(records, invoice), balance(records, accountId))
+    : undefined
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setSaving(true)
@@ -604,6 +631,8 @@ function PaymentForm({
         party: value(f, 'party'),
         amount: paisa(f.get('amount')),
         method,
+        bank: assigned?.id || value(f, 'bank') || undefined,
+        invoice: invoice?.id,
         date: value(f, 'date'),
         note: value(f, 'note'),
         cheque: value(f, 'cheque'),
@@ -621,7 +650,17 @@ function PaymentForm({
     <form onSubmit={save}>
       <div className="form-grid">
         <Field label="Account">
-          <select name="party" required defaultValue={party || ''}>
+          <select
+            name="party"
+            aria-label="Account"
+            required
+            value={accountId}
+            onChange={(event) => {
+              setAccountId(event.target.value)
+              setInvoice(undefined)
+              setAmount('')
+            }}
+          >
             <option value="">Choose an account</option>
             {rows
               .filter((p) => !p.data.inactive)
@@ -632,21 +671,80 @@ function PaymentForm({
               ))}
           </select>
         </Field>
+        {!!invoices.length && (
+          <Field label="Udhar invoice">
+            <select
+              aria-label="Udhar invoice"
+              value={invoice?.id || ''}
+              onChange={(event) => {
+                setInvoice(event.target.value)
+                setAmount('')
+              }}
+            >
+              <option value="">General account payment</option>
+              {invoices.map((row) => (
+                <option key={row.id} value={row.id}>
+                  {row.data.code} ? {money(invoiceDue(records, row))}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
         <Field label="Amount (Rs)">
-          <input name="amount" type="number" min=".01" step=".01" required />
+          <input
+            name="amount"
+            type="number"
+            min=".01"
+            step=".01"
+            max={maximum === undefined ? undefined : maximum / 100}
+            value={amount}
+            onChange={(event) => {
+              const next = event.target.value
+              setAmount(
+                next && maximum !== undefined && paisa(Number(next)) > maximum
+                  ? String(maximum / 100)
+                  : next,
+              )
+            }}
+            required
+          />
         </Field>
         <Field label="Date">
           <input name="date" type="date" defaultValue={shopDay()} required />
         </Field>
         <Field label="Method">
-          <select value={method} onChange={(e) => setMethod(e.target.value)}>
-            {paymentMethods
+          <select
+            aria-label="Method"
+            value={method}
+            disabled={!!invoice}
+            onChange={(e) => setMethod(e.target.value)}
+          >
+            {(invoice ? ['Bank'] : paymentMethods)
               .filter((m) => m !== 'Credit')
               .map((m) => (
                 <option key={m}>{m}</option>
               ))}
           </select>
         </Field>
+        {method === 'Bank' && (
+          <Field label="Bank account">
+            <select
+              aria-label="Bank account"
+              name="bank"
+              key={invoice?.id || 'general'}
+              defaultValue={assigned?.id || ''}
+              disabled={!!invoice}
+              required
+            >
+              <option value="">Choose bank account</option>
+              {accounts.map((account) => (
+                <option key={account.id} value={account.id}>
+                  {account.data.name}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
         {method === 'Cheque' && (
           <>
             <Field label="Cheque number">
@@ -744,6 +842,7 @@ export function Cheques({ rows, session }: { rows: Row[]; session: Session }) {
 }
 export function Expenses({ rows, session }: { rows: Row[]; session: Session }) {
   const [params] = useSearchParams()
+  const [expenseMethod, setExpenseMethod] = useState('Cash')
   const [add, set] = useState(params.get('action') === 'add'),
     [from, setFrom] = useState(''),
     [to, setTo] = useState('')
@@ -766,22 +865,33 @@ export function Expenses({ rows, session }: { rows: Row[]; session: Session }) {
       method = value(f, 'method')
     try {
       if (!session.owner || amount <= 0) throw Error('Enter a positive amount.')
-      await commit(session, () => ({
-        changes: [
-          {
-            kind: 'expense',
-            data: {
-              name: value(f, 'category'),
-              amount,
-              method,
-              cash: -cashOf(method, amount),
-              date: value(f, 'date'),
-              note: value(f, 'note'),
+      await commit(session, (current) => {
+        const bank = value(f, 'bank') || undefined
+        if (
+          !availableMethods(current).includes(method) ||
+          method === 'Cheque' ||
+          method === 'Credit'
+        )
+          throw Error('Choose an available expense payment method.')
+        if (method === 'Bank') checkBank(current, bank, true)
+        return {
+          changes: [
+            {
+              kind: 'expense',
+              data: {
+                name: value(f, 'category'),
+                amount,
+                method,
+                bank,
+                cash: -cashOf(method, amount),
+                date: value(f, 'date'),
+                note: value(f, 'note'),
+              },
             },
-          },
-        ],
-        result: null,
-      }))
+          ],
+          result: null,
+        }
+      })
       set(false)
       toast.success('Expense recorded')
     } catch (e) {
@@ -855,7 +965,11 @@ export function Expenses({ rows, session }: { rows: Row[]; session: Session }) {
                 />
               </Field>
               <Field label="Method">
-                <select name="method">
+                <select
+                  name="method"
+                  value={expenseMethod}
+                  onChange={(event) => setExpenseMethod(event.target.value)}
+                >
                   {availableMethods(rows)
                     .filter((m) => m !== 'Credit' && m !== 'Cheque')
                     .map((m) => (
@@ -863,6 +977,18 @@ export function Expenses({ rows, session }: { rows: Row[]; session: Session }) {
                     ))}
                 </select>
               </Field>
+              {expenseMethod === 'Bank' && (
+                <Field label="Bank account">
+                  <select name="bank" aria-label="Bank account" required>
+                    <option value="">Choose bank account</option>
+                    {banks(rows).map((account) => (
+                      <option key={account.id} value={account.id}>
+                        {account.data.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              )}
               <Field label="Note">
                 <input name="note" />
               </Field>

@@ -23,7 +23,7 @@ test('offline XLSX export and invoice print layouts use stored data', async ({
   const downloadEvent = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Export', exact: true }).click()
   const download = await downloadEvent
-  expect(download.suggestedFilename()).toMatch(/^Overview.+\.xlsx$/)
+  expect(download.suggestedFilename()).toMatch(/^Dashboard.+\.xlsx$/)
   const stream = await download.createReadStream()
   const chunks = []
   for await (const chunk of stream!) chunks.push(chunk)

@@ -24,7 +24,9 @@ test('offline credit sale, receipt, purchase and expense persist on reload', asy
     .getByRole('combobox')
     .first()
     .selectOption({ label: 'Ahmed Builders (Demo)' })
-  await page.getByRole('button', { name: 'Credit', exact: true }).click()
+  await page
+    .getByRole('button', { name: 'Credit (Udhar)', exact: true })
+    .click()
   await page.keyboard.press('F8')
   await expect(page.getByRole('dialog')).toContainText('Ahmed Builders')
   await page.getByRole('button', { name: 'Close', exact: true }).click()

@@ -1,3 +1,4 @@
+import { invoiceDue } from '../../lib/db/banks'
 import { useEffect, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { FileText, Plus, Printer, RotateCcw, Send } from 'lucide-react'
@@ -222,6 +223,24 @@ export function Documents({
             head={['Item', 'Quantity', 'Rate', 'Amount']}
             body={InvoiceRows(doc, shop?.data.showPrevious !== false)}
           />
+          {doc.data.creditBank && (
+            <p>
+              Udhar collection bank{' '}
+              {rows.find((row) => row.id === doc.data.creditBank)?.data.name}
+            </p>
+          )}
+          {doc.data.bank && (
+            <p>
+              Bank account{' '}
+              {rows.find((row) => row.id === doc.data.bank)?.data.name}
+            </p>
+          )}
+          {doc.data.invoice && (
+            <p>
+              Udhar invoice{' '}
+              {rows.find((row) => row.id === doc.data.invoice)?.data.code}
+            </p>
+          )}
           {doc.data.reason && <p>{doc.data.reason}</p>}
           <div className="actions">
             <Button onClick={() => print('80mm')}>
@@ -231,6 +250,24 @@ export function Documents({
             {doc.data.lines?.length && (
               <Button onClick={() => print('Gate pass')}>Delivery slip</Button>
             )}
+            {doc.kind === 'sale' &&
+              doc.data.creditBank &&
+              doc.data.customer &&
+              doc.data.status !== 'Voided' &&
+              invoiceDue(rows, doc) > 0 && (
+                <Button
+                  onClick={() =>
+                    nav(
+                      '/khata?action=payment&party=' +
+                        doc.data.customer +
+                        '&invoice=' +
+                        doc.id,
+                    )
+                  }
+                >
+                  Collect Udhar
+                </Button>
+              )}
             {doc.kind === 'sale' && (
               <Button primary onClick={() => nav('/sale')}>
                 New sale

@@ -55,6 +55,7 @@ import {
 } from '../../components/ui'
 import { cashTotal } from '../sales/transactions'
 import { ProductAvatar } from '../inventory/Inventory'
+import { DashboardBanks } from './DashboardBanks'
 import { CustomerDues } from './CustomerDues'
 import { shift } from './dates'
 const formatShort = (p: number) =>
@@ -257,7 +258,7 @@ export function Overview({
   ] as const
   const exportOverview = () =>
     void exportRows(
-      'Overview ' + today,
+      'Dashboard ' + today,
       ['Metric', 'Amount (PKR)'],
       report.map(([label, p]) => [label, p / 100]),
     )
@@ -671,6 +672,7 @@ export function Overview({
           )}
         </Panel>
       </div>
+      {owner && <DashboardBanks rows={rows} />}
       <div className="three">
         <CustomerDues rows={rows} customers={customers} />
         <Panel title="Top selling products">

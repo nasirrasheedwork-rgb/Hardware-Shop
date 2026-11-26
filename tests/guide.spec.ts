@@ -25,7 +25,7 @@ test('shop guide opens every tab and dashboard shortcuts open forms', async ({
   }
   await page
     .locator('.guide-list')
-    .getByRole('link', { name: 'Overview', exact: true })
+    .getByRole('link', { name: 'Dashboard', exact: true })
     .click()
   await page.getByRole('link', { name: 'Receive payment', exact: true }).click()
   await expect(

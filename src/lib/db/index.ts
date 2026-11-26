@@ -52,6 +52,9 @@ export interface Data {
   note?: string
   reason?: string
   method?: string
+  bank?: string
+  creditBank?: string
+  invoice?: string
   status?: string
   date?: string
   product?: string
@@ -71,7 +74,7 @@ export interface Data {
   discount?: number
   rounding?: number
   lines?: Line[]
-  splits?: { method: string; amount: number }[]
+  splits?: { method: string; amount: number; bank?: string }[]
   units?: {
     unit: string
     factor: number

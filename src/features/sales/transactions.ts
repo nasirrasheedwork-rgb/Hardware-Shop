@@ -11,6 +11,7 @@ import {
   type Line,
   type Row,
 } from '../../lib/db'
+import { checkBank, invoiceDue } from '../../lib/db/banks'
 export const methods = [
   'Cash',
   'Bank',
@@ -191,11 +192,11 @@ export function postDocument(
       )
     )
       throw Error('Check payment amounts.')
+    for (const payment of splits)
+      if (payment.method === 'Bank') checkBank(rows, payment.bank, true)
     const paid = splits.reduce((a, p) => a + p.amount, 0)
     if (paid > totals.total)
-      throw Error(
-        'Received exceeds the total. Enter the amount kept after change.',
-      )
+      throw Error('Payments cannot exceed the bill total.')
     const party = kind === 'purchase' ? input.supplier : input.customer
     if (transactional && paid < totals.total && !party)
       throw Error('Choose a customer or supplier for the outstanding balance.')
@@ -212,6 +213,9 @@ export function postDocument(
         )
       : undefined
     if (party && !contact) throw Error('Choose an active account.')
+    const creditBank =
+      kind === 'sale' && paid < totals.total ? input.creditBank : undefined
+    if (creditBank) checkBank(rows, creditBank)
     const creditLimit = contact?.data.limit || 0
     const previousBalance = party ? balance(rows, party) : undefined
     if (
@@ -233,6 +237,7 @@ export function postDocument(
         date,
         paid,
         splits,
+        creditBank,
         previousBalance,
         nextBalance:
           transactional && previousBalance !== undefined
@@ -308,6 +313,29 @@ export function postPayment(s: Session, input: Data) {
       throw Error('Owner access required.')
     if (method === 'Cheque' && (!input.cheque || !input.due))
       throw Error('Enter the cheque number and due date.')
+    const sale = input.invoice
+      ? rows.find(
+          (row) =>
+            row.id === input.invoice &&
+            row.kind === 'sale' &&
+            !row.deleted_at &&
+            row.data.customer === party.id &&
+            row.data.status !== 'Voided',
+        )
+      : undefined
+    if (input.invoice && (!sale || !sale.data.creditBank))
+      throw Error('Choose an outstanding Udhar invoice for this customer.')
+    if (
+      sale &&
+      amount > Math.min(invoiceDue(rows, sale), balance(rows, party.id))
+    )
+      throw Error('Payment cannot exceed the remaining Udhar balance.')
+    if (sale && date < (sale.data.date || ''))
+      throw Error('Payment date must be on or after the invoice date.')
+    const bank = sale?.data.creditBank || input.bank
+    if (sale && (method !== 'Bank' || (input.bank && input.bank !== bank)))
+      throw Error('Use the bank assigned to this invoice.')
+    if (method === 'Bank') checkBank(rows, bank, true)
     const id = uid(),
       code = await next(),
       sign = party.kind === 'supplier' ? -1 : 1
@@ -322,6 +350,9 @@ export function postPayment(s: Session, input: Data) {
             date,
             amount,
             method,
+            bank: method === 'Bank' ? bank : undefined,
+            previousBalance: balance(rows, party.id),
+            nextBalance: balance(rows, party.id) - amount,
             value: sign,
             cash: cashOf(method, amount) * sign,
           },
@@ -429,9 +460,16 @@ export function reverseDocument(
               (original.data.subtotal || 1),
           ),
         )
+    const linkedPayments = active(rows, 'payment').filter(
+      (payment) => payment.data.invoice === id,
+    )
     const refundable = Math.max(
       0,
-      (original.data.paid || 0) -
+      (original.data.paid || 0) +
+        linkedPayments.reduce(
+          (sum, payment) => sum + (payment.data.amount || 0),
+          0,
+        ) -
         previous.reduce((n, r) => n + (r.data.paid || 0), 0) -
         active(rows, 'payment')
           .filter(
@@ -450,31 +488,46 @@ export function reverseDocument(
       paid > Math.min(total, refundable)
     )
       throw Error('Refund exceeds the amount available.')
-    const refunds: { method: string; amount: number }[] = []
+    const refunds: NonNullable<Data['splits']> = []
     if (paid > 0) {
       if (voided || !party) {
         let needed = paid
         const resolved = active(rows, 'cheque_event').filter(
           (r) => r.data.status === 'Bounced',
         )
-        for (const method of methods) {
-          const collected = active(rows, 'payment')
-            .filter(
-              (p) =>
-                p.data.ref === id &&
-                p.data.method === method &&
-                !resolved.some((e) => e.data.ref === p.id),
-            )
-            .reduce((n, p) => n + (p.data.amount || 0), 0)
-          const refunded = previous
-            .flatMap((r) => r.data.splits || [])
-            .filter((p) => p.method === method)
-            .reduce((n, p) => n + p.amount, 0)
-          const amount = Math.min(needed, Math.max(0, collected - refunded))
-          if (amount) {
-            refunds.push({ method, amount })
-            needed -= amount
-          }
+        const deposits = new Map<
+          string,
+          { method: string; bank?: string; amount: number }
+        >()
+        const keyOf = (method?: string, bank?: string) =>
+          (method || '') + '|' + (bank || '')
+        for (const payment of active(rows, 'payment')) {
+          const { ref, method, bank, amount = 0 } = payment.data
+          if (
+            (ref !== id && payment.data.invoice !== id) ||
+            !method ||
+            resolved.some((event) => event.data.ref === payment.id)
+          )
+            continue
+          const key = keyOf(method, bank)
+          deposits.set(key, {
+            method,
+            bank,
+            amount: (deposits.get(key)?.amount || 0) + amount,
+          })
+        }
+        for (const previousRefund of previous.flatMap(
+          (row) => row.data.splits || [],
+        )) {
+          const deposit = deposits.get(
+            keyOf(previousRefund.method, previousRefund.bank),
+          )
+          if (deposit) deposit.amount -= previousRefund.amount
+        }
+        for (const deposit of deposits.values()) {
+          const amount = Math.min(needed, Math.max(0, deposit.amount))
+          if (amount) refunds.push({ ...deposit, amount })
+          needed -= amount
         }
         if (needed) refunds.push({ method: 'Cash', amount: needed })
       } else refunds.push({ method: 'Cash', amount: paid })

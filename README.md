@@ -26,6 +26,12 @@ npm run preview
 
 Open the printed URL, wait for the service worker to control the page, then use **Install app** when the browser offers installation. Keep the same origin and browser profile for offline reopening.
 
+## Bank accounts and Udhar
+
+Add each account under **Bank accounts** in **Settings**. Enter its opening balance if needed. Checkout bank payments require an account. For a partly paid or fully unpaid sale, optionally assign an **Udhar collection bank**. Posting the sale records only the amounts received at checkout.
+
+To collect the remaining amount, open the invoice under **Sales slips** and select **Collect Udhar**, or choose the outstanding invoice in the **Khata and payments** payment form. The receipt uses the bank assigned to that invoice, reduces customer dues and increases that bank's recorded balance. Review each account on **Dashboard**. Existing records without a bank assignment remain in their original ledgers.
+
 ## Supabase configuration
 
 1. Apply `supabase/migrations/0001_hardware.sql` in a new Supabase project's SQL Editor or via its migration workflow.

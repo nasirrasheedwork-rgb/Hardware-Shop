@@ -962,7 +962,7 @@ export function Rates({ rows, session }: { rows: Row[]; session: Session }) {
       </Panel>
       {printing && (
         <Print
-          shop={active(rows, 'settings')[0]}
+          shop={active(rows, 'settings').find((r) => r.data.ref === 'shop')}
           title="Rate list"
           head={printHead}
           rows={printRows}
