@@ -91,7 +91,7 @@ export function postDocument(
   return commit(s, async (rows, next) => {
     const id = uid(),
       date = input.date || shopDay(),
-      code = await next(),
+      code = await next(date),
       changes: Change[] = [],
       previous = source
         ? rows.find((r) => r.id === source && !r.deleted_at)
@@ -151,6 +151,7 @@ export function postDocument(
       return {
         ...line,
         name: p.data.name || '',
+        sr: p.data.code,
         factor: u.factor,
         rate,
         discount,
@@ -337,7 +338,7 @@ export function postPayment(s: Session, input: Data) {
       throw Error('Use the bank assigned to this invoice.')
     if (method === 'Bank') checkBank(rows, bank, true)
     const id = uid(),
-      code = await next(),
+      code = await next(date),
       sign = party.kind === 'supplier' ? -1 : 1
     return {
       changes: [
@@ -419,7 +420,7 @@ export function reverseDocument(
       kind = buy ? 'purchase_return' : 'return',
       date = shopDay(),
       ref = uid(),
-      code = await next()
+      code = await next(date)
     const previous = active(rows, kind).filter((r) => r.data.ref === id)
     const remaining = (original.data.lines || []).map(
       (l, i) =>

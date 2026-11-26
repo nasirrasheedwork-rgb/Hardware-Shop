@@ -18,7 +18,7 @@ const sections = [
       [
         'Sales slips',
         '/slips',
-        'Search by invoice or party, or filter for held bills, purchases, returns and receipts. Open a document to print, share, return quantities or void it with a reason. Delivery slip prints items and quantities.',
+        'Search by product name, SR number, customer name, phone or slip reference. Select Today for day-specific results, or set a date range. Open a document to print, share, return quantities or void it with a reason. Delivery slip prints items and quantities.',
       ],
       [
         'Quotations',

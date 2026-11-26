@@ -21,6 +21,7 @@ export type Kind =
   | 'cheque_event'
 export interface Line {
   product: string
+  sr?: string
   name: string
   unit: string
   qty: number
@@ -140,7 +141,6 @@ class ShopDB extends Dexie {
 export const device =
   localStorage.getItem('hardware-device') || crypto.randomUUID()
 localStorage.setItem('hardware-device', device)
-const prefix = device.replaceAll('-', '').slice(0, 8).toUpperCase()
 export const shopDay = (date: Date | string = new Date()) =>
   new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Karachi',
@@ -148,6 +148,11 @@ export const shopDay = (date: Date | string = new Date()) =>
     month: '2-digit',
     day: '2-digit',
   }).format(new Date(date))
+export const weekdayLabel = (day: string) =>
+  new Intl.DateTimeFormat('en-GB', {
+    weekday: 'short',
+    timeZone: 'UTC',
+  }).format(new Date(day + 'T12:00:00Z'))
 export const dayLabel = (day: string) => day.split('-').reverse().join('-')
 export const money = (p = 0) =>
   'Rs ' + (p / 100).toLocaleString('en-PK', { maximumFractionDigits: 2 })
@@ -202,7 +207,7 @@ export async function mutate<T>(
   actor: string,
   work: (
     rows: Row[],
-    number: () => Promise<string>,
+    number: (date?: string) => Promise<string>,
   ) =>
     | { changes: Change[]; result: T }
     | Promise<{ changes: Change[]; result: T }>,
@@ -215,11 +220,51 @@ export async function mutate<T>(
     db.sync_meta,
     async () => {
       const rows = await db.records.toArray()
-      const number = async () => {
-        const key = 'counter:' + device
-        const next = Number((await db.sync_meta.get(key))?.value || 0) + 1
+      const number = async (date = shopDay()) => {
+        const parsed = new Date(date + 'T12:00:00Z')
+        if (
+          !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+          !Number.isFinite(parsed.getTime()) ||
+          parsed.toISOString().slice(0, 10) !== date
+        )
+          throw Error('Choose a valid document date.')
+        const shop = rows.find(
+          (row) =>
+            row.kind === 'settings' &&
+            !row.deleted_at &&
+            row.data.ref === 'shop',
+        )
+        const names =
+          (shop?.data.name || 'Hardware ERP')
+            .normalize('NFKD')
+            .match(/[A-Za-z]+/g) || []
+        const prefix = (
+          names.length > 1
+            ? (names[0]?.charAt(0) || '') + (names[1]?.charAt(0) || '')
+            : names[0]?.slice(0, 2) || 'HE'
+        )
+          .toUpperCase()
+          .padEnd(2, 'X')
+        const base =
+          weekdayLabel(date).toUpperCase() +
+          '-' +
+          date.slice(8) +
+          '-' +
+          date.slice(5, 7) +
+          '-' +
+          prefix
+        const key = 'slip-counter:' + date
+        let latest = Number((await db.sync_meta.get(key))?.value || 0)
+        for (const row of rows) {
+          if (row.data.date !== date) continue
+          const used = row.data.code?.match(
+            /^[A-Z]{3}-\d{2}-\d{2}-[A-Z]{2}(\d+)$/,
+          )
+          if (used) latest = Math.max(latest, Number(used[1]))
+        }
+        const next = latest + 1
         await db.sync_meta.put({ key, value: String(next) })
-        return prefix + '-' + String(next).padStart(6, '0')
+        return base + String(next).padStart(2, '0')
       }
       const { changes, result } = await work(rows, number)
       const before = new Map(rows.map((row) => [row.id, row]))

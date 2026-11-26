@@ -1,5 +1,5 @@
 import { invoiceDue } from '../../lib/db/banks'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { FileText, Plus, Printer, RotateCcw, Send } from 'lucide-react'
 import { toast } from 'sonner'
@@ -10,6 +10,7 @@ import {
   money,
   paisa,
   shopDay,
+  weekdayLabel,
   type Row,
 } from '../../lib/db'
 import {
@@ -53,17 +54,21 @@ export function Documents({
     [printing, setPrinting] = useState(''),
     [reversing, setReversing] = useState('')
   const shop = active(rows, 'settings').find((r) => r.data.ref === 'shop')
-  const docs = rows.filter(
-    (r) =>
-      !r.deleted_at &&
-      docLabels[r.kind] &&
-      (r.kind !== 'payment' || !r.data.ref),
+  const byId = useMemo(() => new Map(rows.map((row) => [row.id, row])), [rows])
+  const docs = useMemo(
+    () =>
+      rows.filter(
+        (row) =>
+          !row.deleted_at &&
+          docLabels[row.kind] &&
+          (row.kind !== 'payment' || !row.data.ref),
+      ),
+    [rows],
   )
-  const doc = docs.find((r) => r.id === params.get('document')),
-    party = (r: Row) =>
-      rows.find(
-        (p) => p.id === (r.data.customer || r.data.supplier || r.data.party),
-      )
+  const doc = docs.find((row) => row.id === params.get('document'))
+  const party = (row: Row) =>
+    byId.get(row.data.customer || row.data.supplier || row.data.party || '')
+  const today = shopDay()
   const found = docs
     .filter(
       (r) =>
@@ -72,7 +77,14 @@ export function Documents({
           query,
           r.data.code,
           r.data.bill,
-          party(r)?.data.name,
+          party(r)?.data.name || 'Walk-in',
+          party(r)?.data.phone,
+          ...(r.data.lines || []).flatMap((line) => [
+            line.name,
+            line.sr,
+            byId.get(line.product)?.data.name,
+            byId.get(line.product)?.data.code,
+          ]),
           docLabels[r.kind],
         ) &&
         (!from || (r.data.date || '') >= from) &&
@@ -139,7 +151,8 @@ export function Documents({
       <Panel title={quotes ? 'Quotation register' : 'Document register'}>
         <div className="toolbar">
           <input
-            placeholder="Search invoice or party…"
+            aria-label="Search slips"
+            placeholder="Search product, SR, customer or slip"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
@@ -155,6 +168,17 @@ export function Documents({
               </option>
             ))}
           </select>
+          {!quotes && (
+            <Button
+              onClick={() => {
+                const date = from === today && to === today ? '' : today
+                setFrom(date)
+                setTo(date)
+              }}
+            >
+              {from === today && to === today ? 'All dates' : 'Today'}
+            </Button>
+          )}
           <DateFilter
             from={from}
             to={to}
@@ -165,7 +189,15 @@ export function Documents({
           />
         </div>
         <GridTable
-          head={['Reference', 'Document', 'Party', 'Date', 'Total', 'Status']}
+          head={[
+            'Reference',
+            'Document',
+            'Customer / supplier',
+            'Products',
+            'Date',
+            'Total',
+            'Status',
+          ]}
           body={found.slice(0, 500).map((r) => {
             const d = r.data,
               status =
@@ -188,7 +220,13 @@ export function Documents({
               </button>,
               docLabels[r.kind],
               party(r)?.data.name || 'Walk-in',
-              dayLabel(d.date || shopDay()),
+              (d.lines || [])
+                .filter((line) => line.qty > 0)
+                .map((line) => line.name)
+                .join(', ') || '?',
+              weekdayLabel(d.date || shopDay()) +
+                ' ' +
+                dayLabel(d.date || shopDay()),
               money(d.total ?? d.amount),
               <Badge
                 tone={
@@ -311,6 +349,11 @@ export function Documents({
           title={reversing === 'void' ? 'Void document' : 'Return materials'}
           close={() => setReversing('')}
         >
+          <p>
+            {reversing === 'void'
+              ? 'Cancel the transaction and reverse its remaining stock and account effects. The original slip stays in the register.'
+              : 'Record the quantities being returned and any refund. The original slip stays in the register.'}
+          </p>
           <form onSubmit={runReverse}>
             {reversing !== 'void' &&
               (doc.data.lines || []).map((l, i) => (

@@ -82,12 +82,14 @@ try {
     original.lines.reduce((a, l) => a + l.cost, 0),
     405000,
   )
+  assert.equal((await db.records.get(sale)).data.code, 'THU-26-11-HE01')
   const cash = await postPayment(session, {
     date,
     party: customer,
     amount: 150000,
     method: 'Cash',
   })
+  assert.equal((await db.records.get(cash)).data.code, 'THU-26-11-HE02')
   const cheque = await postPayment(session, {
     date,
     party: customer,
