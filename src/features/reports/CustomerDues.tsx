@@ -1,8 +1,15 @@
 import { useMemo, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { Button, Empty, Panel, share } from '../../components/ui'
-import { active, dayLabel, money, shopDay, type Row } from '../../lib/db'
+import { Button, Empty, Panel, SearchInput, share } from '../../components/ui'
+import {
+  active,
+  dayLabel,
+  matches,
+  money,
+  shopDay,
+  type Row,
+} from '../../lib/db'
 import { shift } from './dates'
 
 const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -23,6 +30,7 @@ export function CustomerDues({
   const currentMonday = mondayOf(today)
   const [week, setWeek] = useState(currentMonday)
   const [selected, setSelected] = useState('')
+  const [query, setQuery] = useState('')
   const sunday = shift(week, 6)
   const dueCustomers = useMemo(() => {
     const balances = new Map<string, number>()
@@ -33,7 +41,11 @@ export function CustomerDues({
     }
     return customers
       .map((customer) => ({ customer, due: balances.get(customer.id) || 0 }))
-      .filter((item) => item.due > 0)
+      .filter(
+        (item) =>
+          item.due > 0 &&
+          matches(query, item.customer.data.name, item.customer.data.phone),
+      )
       .sort(
         (a, b) =>
           b.due - a.due ||
@@ -42,7 +54,7 @@ export function CustomerDues({
           ),
       )
       .slice(0, 5)
-  }, [rows, customers, selected])
+  }, [rows, customers, selected, query])
 
   function changeWeek(offset: number) {
     setWeek((current) => shift(current, offset * 7))
@@ -55,6 +67,13 @@ export function CustomerDues({
 
   return (
     <Panel title="Top customers by amount due">
+      <div className="toolbar">
+        <SearchInput
+          label="Search customers by name or phone"
+          value={query}
+          onChange={setQuery}
+        />
+      </div>
       <div className="due-filters">
         <button
           type="button"

@@ -26,7 +26,14 @@ import {
   type Line,
   type Row,
 } from '../../lib/db'
-import { Badge, Button, Empty, Field, Modal, Page } from '../../components/ui'
+import {
+  Badge,
+  Button,
+  Empty,
+  Field,
+  WorkflowPage,
+  Page,
+} from '../../components/ui'
 import {
   calculate,
   commit,
@@ -261,6 +268,7 @@ export function Checkout({
   }
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
+      if (document.querySelector('.workflow-page')) return
       if (e.key === 'F4') {
         e.preventDefault()
         search.current?.focus()
@@ -796,7 +804,10 @@ export function Checkout({
         </section>
       </div>
       {newCustomer && (
-        <Modal title="Quick add customer" close={() => setNewCustomer(false)}>
+        <WorkflowPage
+          title="Quick add customer"
+          close={() => setNewCustomer(false)}
+        >
           <form
             onSubmit={async (e) => {
               e.preventDefault()
@@ -832,10 +843,10 @@ export function Checkout({
             </Field>
             <button className="primary">Add customer</button>
           </form>
-        </Modal>
+        </WorkflowPage>
       )}
       {limit && (
-        <Modal
+        <WorkflowPage
           title="Customer credit limit exceeded"
           close={() => setLimit(null)}
         >
@@ -849,7 +860,7 @@ export function Checkout({
           >
             Approve and save
           </Button>
-        </Modal>
+        </WorkflowPage>
       )}
     </>
   )

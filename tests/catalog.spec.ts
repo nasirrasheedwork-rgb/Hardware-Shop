@@ -8,7 +8,10 @@ test('subcategory edits persist and configured payment methods reach checkout', 
   await page
     .getByRole('button', { name: 'Add subcategory', exact: true })
     .click()
-  await page.getByRole('dialog').getByLabel('Name').fill('High strength')
+  await page
+    .locator('.workflow-page:visible')
+    .getByLabel('Name')
+    .fill('High strength')
   await page.getByRole('button', { name: 'Save subcategory' }).click()
   await expect(
     page.getByRole('cell', { name: 'High strength', exact: true }),
@@ -16,14 +19,17 @@ test('subcategory edits persist and configured payment methods reach checkout', 
   await page
     .getByRole('button', { name: 'Edit High strength', exact: true })
     .click()
-  await page.getByRole('dialog').getByLabel('Name').fill('High early strength')
+  await page
+    .locator('.workflow-page:visible')
+    .getByLabel('Name')
+    .fill('High early strength')
   await page.getByRole('button', { name: 'Save subcategory' }).click()
   await expect(
     page.getByRole('cell', { name: 'High early strength', exact: true }),
   ).toBeVisible()
   await page.goto('/products')
   await page.getByRole('button', { name: 'Add product', exact: true }).click()
-  const product = page.getByRole('dialog')
+  const product = page.locator('.workflow-page:visible')
   await product.getByLabel('Name', { exact: true }).fill('Fast-setting cement')
   await product.getByLabel('SR number', { exact: true }).fill('FAST-1')
   await product

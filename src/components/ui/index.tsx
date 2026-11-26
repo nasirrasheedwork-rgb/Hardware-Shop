@@ -1,6 +1,35 @@
-import { useEffect, useRef, type ReactNode } from 'react'
-import { PackageOpen, X } from 'lucide-react'
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  type ReactNode,
+} from 'react'
+import { createPortal } from 'react-dom'
+import { ArrowLeft, PackageOpen, Search } from 'lucide-react'
 import { dayLabel, money, shopDay, type Row } from '../../lib/db'
+export function SearchInput({
+  label,
+  value,
+  onChange,
+}: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+}) {
+  return (
+    <label className="search-box list-search">
+      <Search size={16} />
+      <input
+        type="search"
+        aria-label={label}
+        placeholder={label}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </label>
+  )
+}
 export const Field = ({
   label,
   children,
@@ -80,7 +109,9 @@ export const Panel = ({
     {children}
   </section>
 )
-export function Modal({
+export const WorkflowHost = createContext<HTMLDivElement | null>(null)
+
+export function WorkflowPage({
   title,
   children,
   close,
@@ -89,26 +120,39 @@ export function Modal({
   children: ReactNode
   close: () => void
 }) {
-  const dialog = useRef<HTMLDialogElement>(null)
+  const host = useContext(WorkflowHost)
+  const screen = useRef<HTMLElement>(null)
+  const titleRef = useRef<HTMLHeadingElement>(null)
+  const goBack = useRef(close)
+  goBack.current = close
   useEffect(() => {
-    dialog.current?.showModal()
-  }, [])
-  return (
-    <dialog
-      ref={dialog}
-      onCancel={(e) => {
-        e.preventDefault()
-        close()
-      }}
-    >
-      <header>
-        <h2>{title}</h2>
-        <button aria-label="Close" className="icon" onClick={close}>
-          <X size={18} />
+    if (!host || !screen.current) return
+    window.scrollTo(0, 0)
+    if (!screen.current.contains(document.activeElement))
+      titleRef.current?.focus({ preventScroll: true })
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && host.lastElementChild === screen.current) {
+        event.preventDefault()
+        goBack.current()
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [host])
+  if (!host) return null
+  return createPortal(
+    <section className="workflow-page" aria-label={title} ref={screen}>
+      <header className="page-head">
+        <h1 ref={titleRef} tabIndex={-1}>
+          {title}
+        </h1>
+        <button type="button" onClick={close}>
+          <ArrowLeft size={16} /> Back
         </button>
       </header>
-      {children}
-    </dialog>
+      <div className="panel workflow-body">{children}</div>
+    </section>,
+    host,
   )
 }
 export function GridTable({

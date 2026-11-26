@@ -26,13 +26,17 @@ test('demo, product conversion, reversal, responsive layout and dark mode', asyn
   await page.getByLabel('Unit', { exact: true }).selectOption('Maund')
   await page.getByLabel('Quantity', { exact: true }).fill('0.5')
   await page.getByRole('button', { name: 'Save F8', exact: true }).click()
-  await expect(page.getByRole('dialog')).toContainText('0.5 Maund')
+  await expect(page.locator('.workflow-page:visible')).toContainText(
+    '0.5 Maund',
+  )
   await page.getByRole('button', { name: 'Return', exact: true }).click()
   await page.getByLabel(/White Chips/).fill('0.25')
   await page.getByLabel('Reason').fill('Customer returned half')
   await page.getByRole('button', { name: 'Save return' }).click()
-  await expect(page.getByRole('dialog')).toContainText('0.25 Maund')
-  await page.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(page.locator('.workflow-page:visible')).toContainText(
+    '0.25 Maund',
+  )
+  await page.getByRole('button', { name: 'Back', exact: true }).click()
   await page.setViewportSize({ width: 375, height: 812 })
   await page.getByRole('button', { name: 'Toggle theme' }).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')

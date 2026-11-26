@@ -28,21 +28,25 @@ test('offline credit sale, receipt, purchase and expense persist on reload', asy
     .getByRole('button', { name: 'Credit (Udhar)', exact: true })
     .click()
   await page.keyboard.press('F8')
-  await expect(page.getByRole('dialog')).toContainText('Ahmed Builders')
-  await page.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(page.locator('.workflow-page:visible')).toContainText(
+    'Ahmed Builders',
+  )
+  await page.getByRole('button', { name: 'Back', exact: true }).click()
   await page.getByRole('link', { name: 'Khata and payments' }).click()
   await page
     .getByRole('button', { name: 'Record payment', exact: true })
     .click()
-  const payment = page.getByRole('dialog')
+  const payment = page.locator('.workflow-page:visible')
   await payment
     .getByRole('combobox')
     .first()
     .selectOption({ label: 'Ahmed Builders (Demo)' })
   await payment.getByLabel('Amount (Rs)').fill('85')
   await payment.getByRole('button', { name: 'Save payment' }).click()
-  await expect(page.getByRole('dialog')).toContainText('Payment receipt')
-  await page.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(page.locator('.workflow-page:visible')).toContainText(
+    'Payment receipt',
+  )
+  await page.getByRole('button', { name: 'Back', exact: true }).click()
   await page.getByRole('link', { name: 'Purchases', exact: true }).click()
   await page.getByPlaceholder('Search by name or SR…').fill('White Chips')
   await page.getByPlaceholder('Search by name or SR…').press('Enter')
@@ -51,11 +55,13 @@ test('offline credit sale, receipt, purchase and expense persist on reload', asy
     .first()
     .selectOption({ label: 'Al Noor Materials (Demo)' })
   await page.keyboard.press('F8')
-  await expect(page.getByRole('dialog')).toContainText('Al Noor Materials')
-  await page.getByRole('button', { name: 'Close', exact: true }).click()
+  await expect(page.locator('.workflow-page:visible')).toContainText(
+    'Al Noor Materials',
+  )
+  await page.getByRole('button', { name: 'Back', exact: true }).click()
   await page.getByRole('link', { name: 'Expenses', exact: true }).click()
   await page.getByRole('button', { name: 'Add expense', exact: true }).click()
-  const expense = page.getByRole('dialog')
+  const expense = page.locator('.workflow-page:visible')
   await expense.getByLabel('Amount').fill('100')
   await expense.getByLabel('Note').fill('Offline repair')
   await expense.getByRole('button', { name: 'Save expense' }).click()

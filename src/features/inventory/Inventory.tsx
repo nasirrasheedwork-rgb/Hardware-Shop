@@ -1,6 +1,6 @@
 import { categorySubcategories, subcategoryName } from './catalog'
 import { useMemo, useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   Boxes,
   Grid2X2,
@@ -33,7 +33,8 @@ import {
   Empty,
   Field,
   GridTable,
-  Modal,
+  WorkflowPage,
+  SearchInput,
   Page,
   Panel,
   Print,
@@ -74,11 +75,17 @@ export function Inventory({
     [stockFilter, setStockFilter] = useState(''),
     [status, setStatus] = useState('active'),
     [grid, setGrid] = useState(false),
-    [detail, setDetail] = useState(''),
+    [detailQuery, setDetailQuery] = useState(''),
     [edit, setEdit] = useState<string | null>(null),
     [adjust, setAdjust] = useState(false),
     [brand, setBrand] = useState(''),
     [sub, setSub] = useState('')
+  const [params, setParams] = useSearchParams()
+  const detail = params.get('product')
+  const setDetail = (value: string) => {
+    setDetailQuery('')
+    setParams(value ? { product: value } : {})
+  }
   const nav = useNavigate(),
     all = active(rows, 'product'),
     categories = active(rows, 'category'),
@@ -99,12 +106,25 @@ export function Inventory({
     previous = all.find((p) => p.id === edit)
   const rateHistory = selected
     ? active(rows, 'rate')
-        .filter((m) => m.data.product === selected.id)
+        .filter(
+          (m) =>
+            m.data.product === selected.id &&
+            matches(detailQuery, m.data.unit, m.data.date),
+        )
         .sort((a, b) => a.created_at.localeCompare(b.created_at))
     : []
   const recentSales = selected
     ? active(rows, 'sale')
-        .filter((r) => r.data.lines?.some((l) => l.product === selected.id))
+        .filter(
+          (r) =>
+            r.data.lines?.some((l) => l.product === selected.id) &&
+            matches(
+              detailQuery,
+              r.data.code,
+              r.data.date,
+              rows.find((p) => p.id === r.data.customer)?.data.name,
+            ),
+        )
         .sort((a, b) => b.created_at.localeCompare(a.created_at))
         .slice(0, 8)
     : []
@@ -346,7 +366,7 @@ export function Inventory({
         )}
       </Panel>
       {selected && !adjust && edit === null && (
-        <Modal
+        <WorkflowPage
           title={selected.data.name || 'Product'}
           close={() => setDetail('')}
         >
@@ -371,6 +391,11 @@ export function Inventory({
               </>
             )}
           </div>
+          <SearchInput
+            label="Search product records"
+            value={detailQuery}
+            onChange={setDetailQuery}
+          />
           <h3>Units and rates</h3>
           <GridTable
             head={[
@@ -380,13 +405,15 @@ export function Inventory({
               'Wholesale',
               ...(session.owner ? ['Purchase'] : []),
             ]}
-            body={(selected.data.units || []).map((u) => [
-              u.unit,
-              u.factor,
-              money(u.retail),
-              money(u.wholesale),
-              ...(session.owner ? [money(u.purchase)] : []),
-            ])}
+            body={(selected.data.units || [])
+              .filter((u) => matches(detailQuery, u.unit))
+              .map((u) => [
+                u.unit,
+                u.factor,
+                money(u.retail),
+                money(u.wholesale),
+                ...(session.owner ? [money(u.purchase)] : []),
+              ])}
           />
           <h3>Rate history</h3>
           {rateChart.length > 1 && (
@@ -432,7 +459,11 @@ export function Inventory({
           <GridTable
             head={['Date', 'Type', 'Quantity']}
             body={active(rows, 'movement')
-              .filter((m) => m.data.product === selected.id)
+              .filter(
+                (m) =>
+                  m.data.product === selected.id &&
+                  matches(detailQuery, m.data.reason, m.data.date),
+              )
               .sort((a, b) => b.created_at.localeCompare(a.created_at))
               .slice(0, 15)
               .map((m) => [
@@ -441,7 +472,7 @@ export function Inventory({
                 m.data.qty,
               ])}
           />
-        </Modal>
+        </WorkflowPage>
       )}
       {edit !== null && (
         <ProductEditor
@@ -453,7 +484,7 @@ export function Inventory({
         />
       )}
       {adjust && (
-        <Modal title="Stock adjustment" close={() => setAdjust(false)}>
+        <WorkflowPage title="Stock adjustment" close={() => setAdjust(false)}>
           <form onSubmit={configure}>
             <Field label={'Change in ' + selected?.data.unit}>
               <input name="qty" type="number" step="any" required />
@@ -472,7 +503,7 @@ export function Inventory({
             </Field>
             <button className="primary">Save adjustment</button>
           </form>
-        </Modal>
+        </WorkflowPage>
       )}
     </>
   )
@@ -609,7 +640,7 @@ function ProductEditor({
     }
   }
   return (
-    <Modal title={row ? 'Edit product' : 'Add product'} close={close}>
+    <WorkflowPage title={row ? 'Edit product' : 'Add product'} close={close}>
       <form onSubmit={save}>
         <div className="form-grid">
           <Field label="Name">
@@ -769,7 +800,7 @@ function ProductEditor({
           </button>
         </div>
       </form>
-    </Modal>
+    </WorkflowPage>
   )
 }
 export function Movements({ rows }: { rows: Row[] }) {
@@ -824,11 +855,21 @@ export function Movements({ rows }: { rows: Row[] }) {
 }
 export function Rates({ rows, session }: { rows: Row[]; session: Session }) {
   const cats = active(rows, 'category'),
-    [category, setCategory] = useState(cats[0]?.id || ''),
+    [category, setCategory] = useState(''),
+    [query, setQuery] = useState(''),
     [draft, setDraft] = useState<Record<string, number>>({}),
     [printing, setPrinting] = useState(false)
   const products = active(rows, 'product').filter(
-    (p) => !p.data.inactive && (!category || p.data.category === category),
+    (p) =>
+      !p.data.inactive &&
+      (!category || p.data.category === category) &&
+      matches(
+        query,
+        p.data.name,
+        p.data.code,
+        p.data.brand,
+        cats.find((c) => c.id === p.data.category)?.data.name,
+      ),
   )
   const save = async () => {
     try {
@@ -911,6 +952,11 @@ export function Rates({ rows, session }: { rows: Row[]; session: Session }) {
       />
       <Panel title="Rates by category">
         <div className="toolbar">
+          <SearchInput
+            label="Search materials or SR"
+            value={query}
+            onChange={setQuery}
+          />
           <select
             aria-label="Category"
             value={category}

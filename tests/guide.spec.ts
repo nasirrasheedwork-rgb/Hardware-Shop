@@ -29,17 +29,13 @@ test('shop guide opens every tab and dashboard shortcuts open forms', async ({
     .click()
   await page.getByRole('link', { name: 'Receive payment', exact: true }).click()
   await expect(
-    page
-      .getByRole('dialog', { name: /Record payment/ })
-      .or(
-        page
-          .getByRole('dialog')
-          .getByRole('heading', { name: 'Record payment' }),
-      ),
+    page.getByRole('region', { name: 'Record payment', exact: true }),
   ).toBeVisible()
   await page.goBack()
   await page.getByRole('link', { name: 'Add expense', exact: true }).click()
   await expect(
-    page.getByRole('dialog').getByRole('heading', { name: 'Add expense' }),
+    page
+      .locator('.workflow-page:visible')
+      .getByRole('heading', { name: 'Add expense' }),
   ).toBeVisible()
 })

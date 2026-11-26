@@ -1,5 +1,7 @@
+import { useState } from 'react'
+import { matches } from '../../lib/db'
 import { Link } from 'react-router-dom'
-import { Page, Panel } from '../../components/ui'
+import { Empty, Page, Panel, SearchInput } from '../../components/ui'
 
 const sections = [
   {
@@ -120,6 +122,15 @@ const sections = [
 ] as const
 
 export function Guide() {
+  const [query, setQuery] = useState('')
+  const found = sections
+    .map((section) => ({
+      ...section,
+      tabs: section.tabs.filter(([title, , help]) =>
+        matches(query, title, help),
+      ),
+    }))
+    .filter((section) => section.tabs.length)
   return (
     <>
       <Page
@@ -144,7 +155,11 @@ export function Guide() {
           </li>
         </ol>
       </Panel>
-      {sections.map((section) => (
+      <div className="toolbar">
+        <SearchInput label="Search guide" value={query} onChange={setQuery} />
+      </div>
+      {!found.length && <Empty text="No guide topics match your search." />}
+      {found.map((section) => (
         <Panel key={section.title} title={section.title}>
           <dl className="guide-list">
             {section.tabs.map(([title, path, help]) => (

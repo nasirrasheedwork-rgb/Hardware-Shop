@@ -20,7 +20,7 @@ import {
   Field,
   GridTable,
   InvoiceRows,
-  Modal,
+  WorkflowPage,
   Page,
   Panel,
   Print,
@@ -246,7 +246,7 @@ export function Documents({
         />
       </Panel>
       {doc && !reversing && (
-        <Modal
+        <WorkflowPage
           title={
             (docLabels[doc.kind] || 'Document') + ' ' + (doc.data.code || '')
           }
@@ -342,10 +342,10 @@ export function Documents({
                 </Button>
               )}
           </div>
-        </Modal>
+        </WorkflowPage>
       )}
       {doc && reversing && (
-        <Modal
+        <WorkflowPage
           title={reversing === 'void' ? 'Void document' : 'Return materials'}
           close={() => setReversing('')}
         >
@@ -386,7 +386,7 @@ export function Documents({
               {reversing === 'void' ? 'Void and reverse' : 'Save return'}
             </button>
           </form>
-        </Modal>
+        </WorkflowPage>
       )}
       {doc && printing && (
         <Print

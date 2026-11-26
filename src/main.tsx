@@ -76,7 +76,13 @@ import {
   Synchronization,
   type Theme,
 } from './features/system/System'
-import { Badge, Button, Field, Modal } from './components/ui'
+import {
+  Badge,
+  Button,
+  Field,
+  WorkflowHost,
+  WorkflowPage,
+} from './components/ui'
 import '@fontsource-variable/inter'
 import '@fontsource/noto-nastaliq-urdu/400.css'
 import './style.css'
@@ -434,6 +440,7 @@ function Shell({
   const location = useLocation(),
     nav = useNavigate(),
     reduce = useReducedMotion()
+  const [workflowHost, setWorkflowHost] = useState<HTMLDivElement | null>(null)
   const [online, setOnline] = useState(navigator.onLine),
     [status, setStatus] = useState('Waiting to sync'),
     [loadingError, setLoadingError] = useState(''),
@@ -552,6 +559,11 @@ function Shell({
     document.documentElement.lang = lang
     document.documentElement.dir = lang === 'ur' ? 'rtl' : 'ltr'
   }, [lang])
+  useEffect(() => {
+    setPalette(false)
+    setNotifications(false)
+    setProfile(false)
+  }, [location.pathname])
   const chooseTheme = (theme: Theme) => {
     setTheme(theme)
     localStorage.setItem('hardware-theme', theme)
@@ -570,401 +582,421 @@ function Shell({
     '/sync': pending,
   }
   return (
-    <div className={'app-shell ' + (collapsed ? 'collapsed' : '')}>
-      {drawer && (
-        <button
-          className="backdrop"
-          aria-label="Close navigation"
-          onClick={() => setDrawer(false)}
-        />
-      )}
-      <aside className={'sidebar ' + (drawer ? 'open' : '')}>
-        <div className="side-brand">
-          <Link to="/" onClick={() => setDrawer(false)}>
-            <span className="brand-mark">
-              <Box size={22} />
-            </span>
-            <span>
-              <b>Hardware ERP</b>
-              <small>{shop?.data.name || 'Building Materials ERP'}</small>
-            </span>
-          </Link>
+    <WorkflowHost.Provider value={workflowHost}>
+      <div className={'app-shell ' + (collapsed ? 'collapsed' : '')}>
+        {drawer && (
           <button
-            className="icon side-collapse"
-            aria-label="Toggle sidebar"
-            onClick={toggleSidebar}
-          >
-            <PanelLeftClose size={17} />
-          </button>
-        </div>
-        <Link
-          className="primary side-new"
-          to="/sale"
-          onClick={() => setDrawer(false)}
-        >
-          <Plus size={18} />
-          <span>{t('New sale')}</span>
-          <kbd>F2</kbd>
-        </Link>
-        <nav className="side-nav">
-          {groups.map(([title, items]) => (
-            <section key={title}>
-              <h2>{title}</h2>
-              {items.map(([label, path, Icon]) => (
-                <NavLink
-                  end={path === '/'}
-                  key={path}
-                  to={path}
-                  title={t(label)}
-                  onClick={() => setDrawer(false)}
-                >
-                  <Icon size={17} />
-                  <span>{t(label)}</span>
-                  {!!badges[path] && (
-                    <small
-                      className={
-                        'nav-count ' + (path === '/products' ? 'red' : '')
-                      }
-                    >
-                      {badges[path]}
-                    </small>
-                  )}
-                </NavLink>
-              ))}
-            </section>
-          ))}
-        </nav>
-        <button className="side-user" onClick={() => setProfile(true)}>
-          <span className="avatar">{displayName[0]}</span>
-          <span>
-            <b>{displayName}</b>
-            <small>Owner account</small>
-          </span>
-          <ChevronsUpDown size={15} />
-        </button>
-      </aside>
-      <div className="main-shell">
-        <header className="topbar">
-          <button
-            className="icon menu-toggle"
-            aria-label="Open navigation"
-            onClick={() => setDrawer(true)}
-          >
-            <Menu size={21} />
-          </button>
-          <div className="breadcrumb">
-            <span>Workspace</span>
-            <ChevronDown size={12} />
-            <strong>{t(current)}</strong>
-          </div>
-          <button className="global-search" onClick={() => setPalette(true)}>
-            <Search size={17} />
-            <span>Search products, customers, invoices…</span>
-            <kbd>Ctrl K</kbd>
-          </button>
-          <div className="top-actions">
-            <Link
-              to="/sync"
-              className={
-                'sync-pill ' +
-                (!online || syncError ? 'offline' : pending ? 'pending' : '')
-              }
-            >
-              <i />
-              {syncLabel}
-            </Link>
-            <span className="top-date">
-              {new Intl.DateTimeFormat('en-GB', {
-                weekday: 'short',
-                day: 'numeric',
-                month: 'short',
-                year: 'numeric',
-                timeZone: 'Asia/Karachi',
-              }).format(new Date())}
-            </span>
-            {install && (
-              <button
-                onClick={async () => {
-                  await install.prompt()
-                  await install.userChoice
-                  setInstall(null)
-                }}
-              >
-                <Download size={16} /> Install app
-              </button>
-            )}
-            <button
-              className="icon"
-              title="Toggle theme"
-              aria-label="Toggle theme"
-              onClick={() =>
-                chooseTheme(
-                  document.documentElement.dataset.theme === 'dark'
-                    ? 'light'
-                    : 'dark',
-                )
-              }
-            >
-              {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
-            </button>
-            <button
-              className="icon notification"
-              title="Notifications"
-              aria-label="Notifications"
-              onClick={() => setNotifications(true)}
-            >
-              <Bell size={18} />
-              {alerts.length +
-                cheques.length +
-                creditAlerts.length +
-                Number(syncError) >
-                0 && <i />}
-            </button>
-            <button
-              className="icon top-user"
-              aria-label="Account menu"
-              onClick={() => setProfile(true)}
-            >
-              <span className="avatar small">{displayName[0]}</span>
-            </button>
-          </div>
-        </header>
-        <main className="content">
-          {demo && (
-            <div className="demo-strip">
-              <span>
-                <span className="demo-dot" /> Demo workspace{' '}
-                <span className="demo-hint">· Sample records</span>
+            className="backdrop"
+            aria-label="Close navigation"
+            onClick={() => setDrawer(false)}
+          />
+        )}
+        <aside className={'sidebar ' + (drawer ? 'open' : '')}>
+          <div className="side-brand">
+            <Link to="/" onClick={() => setDrawer(false)}>
+              <span className="brand-mark">
+                <Box size={22} />
               </span>
-              <button onClick={changeWorkspace}>
-                Switch workspace <ChevronDown size={14} />
+              <span>
+                <b>Hardware ERP</b>
+                <small>{shop?.data.name || 'Building Materials ERP'}</small>
+              </span>
+            </Link>
+            <button
+              className="icon side-collapse"
+              aria-label="Toggle sidebar"
+              onClick={toggleSidebar}
+            >
+              <PanelLeftClose size={17} />
+            </button>
+          </div>
+          <Link
+            className="primary side-new"
+            to="/sale"
+            onClick={() => setDrawer(false)}
+          >
+            <Plus size={18} />
+            <span>{t('New sale')}</span>
+            <kbd>F2</kbd>
+          </Link>
+          <nav className="side-nav">
+            {groups.map(([title, items]) => (
+              <section key={title}>
+                <h2>{title}</h2>
+                {items.map(([label, path, Icon]) => (
+                  <NavLink
+                    end={path === '/'}
+                    key={path}
+                    to={path}
+                    title={t(label)}
+                    onClick={() => setDrawer(false)}
+                  >
+                    <Icon size={17} />
+                    <span>{t(label)}</span>
+                    {!!badges[path] && (
+                      <small
+                        className={
+                          'nav-count ' + (path === '/products' ? 'red' : '')
+                        }
+                      >
+                        {badges[path]}
+                      </small>
+                    )}
+                  </NavLink>
+                ))}
+              </section>
+            ))}
+          </nav>
+          <button className="side-user" onClick={() => setProfile(true)}>
+            <span className="avatar">{displayName[0]}</span>
+            <span>
+              <b>{displayName}</b>
+              <small>Owner account</small>
+            </span>
+            <ChevronsUpDown size={15} />
+          </button>
+        </aside>
+        <div className="main-shell">
+          <header className="topbar">
+            <button
+              className="icon menu-toggle"
+              aria-label="Open navigation"
+              onClick={() => setDrawer(true)}
+            >
+              <Menu size={21} />
+            </button>
+            <div className="breadcrumb">
+              <span>Workspace</span>
+              <ChevronDown size={12} />
+              <strong>{t(current)}</strong>
+            </div>
+            <button
+              className="global-search"
+              aria-label="Search workspace"
+              onClick={() => setPalette(true)}
+            >
+              <Search size={17} />
+              <span>Search products, customers, invoices…</span>
+              <kbd>Ctrl K</kbd>
+            </button>
+            <div className="top-actions">
+              <Link
+                to="/sync"
+                className={
+                  'sync-pill ' +
+                  (!online || syncError ? 'offline' : pending ? 'pending' : '')
+                }
+              >
+                <i />
+                {syncLabel}
+              </Link>
+              <span className="top-date">
+                {new Intl.DateTimeFormat('en-GB', {
+                  weekday: 'short',
+                  day: 'numeric',
+                  month: 'short',
+                  year: 'numeric',
+                  timeZone: 'Asia/Karachi',
+                }).format(new Date())}
+              </span>
+              {install && (
+                <button
+                  onClick={async () => {
+                    await install.prompt()
+                    await install.userChoice
+                    setInstall(null)
+                  }}
+                >
+                  <Download size={16} /> Install app
+                </button>
+              )}
+              <button
+                className="icon"
+                title="Toggle theme"
+                aria-label="Toggle theme"
+                onClick={() =>
+                  chooseTheme(
+                    document.documentElement.dataset.theme === 'dark'
+                      ? 'light'
+                      : 'dark',
+                  )
+                }
+              >
+                {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
+              </button>
+              <button
+                className="icon notification"
+                title="Notifications"
+                aria-label="Notifications"
+                onClick={() => setNotifications(true)}
+              >
+                <Bell size={18} />
+                {alerts.length +
+                  cheques.length +
+                  creditAlerts.length +
+                  Number(syncError) >
+                  0 && <i />}
+              </button>
+              <button
+                className="icon top-user"
+                aria-label="Account menu"
+                onClick={() => setProfile(true)}
+              >
+                <span className="avatar small">{displayName[0]}</span>
               </button>
             </div>
+          </header>
+          <main className="content">
+            {demo && (
+              <div className="demo-strip">
+                <span>
+                  <span className="demo-dot" /> Demo workspace{' '}
+                  <span className="demo-hint">· Sample records</span>
+                </span>
+                <button onClick={changeWorkspace}>
+                  Switch workspace <ChevronDown size={14} />
+                </button>
+              </div>
+            )}
+            {loadingError ? (
+              <div className="panel">
+                <p>{loadingError}</p>
+                <Button
+                  onClick={() => {
+                    setLoadingError('')
+                    setRetry((r) => r + 1)
+                  }}
+                >
+                  Retry
+                </Button>
+              </div>
+            ) : !result || (demo && !init) ? (
+              <div className="skeleton" aria-label="Loading shop records" />
+            ) : (
+              <motion.div
+                key={location.pathname}
+                initial={reduce ? false : { opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.22 }}
+              >
+                <Routes>
+                  <Route path="/guide" element={<Guide />} />
+                  <Route
+                    path="/"
+                    element={
+                      <Overview
+                        rows={rows}
+                        owner={session.owner}
+                        name={displayName}
+                      />
+                    }
+                  />
+                  <Route
+                    path="/sale"
+                    element={
+                      <SaleRoute
+                        key={location.search}
+                        rows={rows}
+                        session={session}
+                      />
+                    }
+                  />
+                  <Route
+                    path="/slips"
+                    element={<Documents rows={rows} session={session} />}
+                  />
+                  <Route
+                    path="/quotes"
+                    element={<Documents rows={rows} session={session} quotes />}
+                  />
+                  <Route
+                    path="/products"
+                    element={<Inventory rows={rows} session={session} />}
+                  />
+                  <Route
+                    path="/movements"
+                    element={<Movements rows={rows} />}
+                  />
+                  <Route
+                    path="/purchases"
+                    element={
+                      <Checkout
+                        key={location.search}
+                        rows={rows}
+                        session={session}
+                        mode="purchase"
+                      />
+                    }
+                  />
+                  <Route
+                    path="/suppliers"
+                    element={
+                      <Parties rows={rows} session={session} kind="supplier" />
+                    }
+                  />
+                  <Route
+                    path="/rates"
+                    element={<Rates rows={rows} session={session} />}
+                  />
+                  <Route
+                    path="/khata"
+                    element={
+                      <Parties
+                        rows={rows}
+                        session={session}
+                        kind="customer"
+                        khata
+                      />
+                    }
+                  />
+                  <Route
+                    path="/customers"
+                    element={
+                      <Parties rows={rows} session={session} kind="customer" />
+                    }
+                  />
+                  <Route
+                    path="/cheques"
+                    element={<Cheques rows={rows} session={session} />}
+                  />
+                  <Route
+                    path="/expenses"
+                    element={<Expenses rows={rows} session={session} />}
+                  />
+                  <Route
+                    path="/cash"
+                    element={<CashBook rows={rows} session={session} />}
+                  />
+                  <Route
+                    path="/reports/:report?"
+                    element={<Reports rows={rows} />}
+                  />
+                  <Route path="/activity" element={<Activity rows={rows} />} />
+                  <Route
+                    path="/settings"
+                    element={
+                      <Settings
+                        rows={rows}
+                        session={session}
+                        theme={theme}
+                        changeTheme={chooseTheme}
+                        scope={scope}
+                        language={lang}
+                        changeLanguage={chooseLanguage}
+                        openDemo={openDemo}
+                      />
+                    }
+                  />
+                  <Route
+                    path="/sync"
+                    element={
+                      <Synchronization
+                        session={session}
+                        online={online}
+                        status={status}
+                      />
+                    }
+                  />
+                  <Route path="*" element={<Navigate to="/" replace />} />
+                </Routes>
+              </motion.div>
+            )}
+            <div className="workflow-host" ref={setWorkflowHost} />
+          </main>
+        </div>
+        <nav className="bottom-tabs">
+          {[
+            ['Dashboard', '/', LayoutDashboard],
+            ['New sale', '/sale', ShoppingCart],
+            ['Products', '/products', Package],
+            ['Khata', '/khata', BookOpen],
+          ].map(([label, path, Icon]) => {
+            const TabIcon = Icon as typeof Package
+            return (
+              <NavLink key={String(path)} end={path === '/'} to={String(path)}>
+                <TabIcon size={19} />
+                {t(String(label))}
+              </NavLink>
+            )
+          })}
+          <button onClick={() => setDrawer(true)}>
+            <Menu size={19} /> More
+          </button>
+        </nav>
+        <AnimatePresence>
+          {palette && (
+            <Palette
+              rows={rows}
+              close={() => setPalette(false)}
+              navigate={nav}
+            />
           )}
-          {loadingError ? (
-            <div className="panel">
-              <p>{loadingError}</p>
+        </AnimatePresence>
+        {notifications && (
+          <WorkflowPage
+            title="Notifications"
+            close={() => setNotifications(false)}
+          >
+            <div className="stack-list">
+              {alerts.length > 0 && (
+                <Link to="/products" onClick={() => setNotifications(false)}>
+                  {alerts.length} products at or below minimum stock
+                </Link>
+              )}
+              {cheques.some((c) => c.data.due && c.data.due <= today) && (
+                <Link to="/cheques" onClick={() => setNotifications(false)}>
+                  Cheques need attention
+                </Link>
+              )}
+              {creditAlerts.length > 0 && (
+                <Link to="/khata" onClick={() => setNotifications(false)}>
+                  {creditAlerts.length} customers above their credit limit
+                </Link>
+              )}
+              {syncError && (
+                <Link to="/sync" onClick={() => setNotifications(false)}>
+                  Synchronization failure
+                </Link>
+              )}
+              {!alerts.length &&
+                !creditAlerts.length &&
+                !syncError &&
+                !cheques.some((c) => c.data.due && c.data.due <= today) && (
+                  <p>You’re all caught up.</p>
+                )}
+            </div>
+          </WorkflowPage>
+        )}
+        {profile && (
+          <WorkflowPage
+            title={displayName + ' · Owner'}
+            close={() => setProfile(false)}
+          >
+            <div className="actions">
               <Button
                 onClick={() => {
-                  setLoadingError('')
-                  setRetry((r) => r + 1)
+                  setProfile(false)
+                  lock()
                 }}
               >
-                Retry
+                <Lock size={16} /> Lock
+              </Button>
+              <Button
+                onClick={() => chooseTheme(theme === 'dark' ? 'light' : 'dark')}
+              >
+                <Sun size={16} /> Theme
+              </Button>
+              <Button onClick={changeWorkspace}>
+                <Cloud size={16} /> Switch workspace
+              </Button>
+              <Button onClick={signOut}>
+                <LogOut size={16} /> Log out
               </Button>
             </div>
-          ) : !result || (demo && !init) ? (
-            <div className="skeleton" aria-label="Loading shop records" />
-          ) : (
-            <motion.div
-              key={location.pathname}
-              initial={reduce ? false : { opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.22 }}
-            >
-              <Routes>
-                <Route path="/guide" element={<Guide />} />
-                <Route
-                  path="/"
-                  element={
-                    <Overview
-                      rows={rows}
-                      owner={session.owner}
-                      name={displayName}
-                    />
-                  }
-                />
-                <Route
-                  path="/sale"
-                  element={
-                    <SaleRoute
-                      key={location.search}
-                      rows={rows}
-                      session={session}
-                    />
-                  }
-                />
-                <Route
-                  path="/slips"
-                  element={<Documents rows={rows} session={session} />}
-                />
-                <Route
-                  path="/quotes"
-                  element={<Documents rows={rows} session={session} quotes />}
-                />
-                <Route
-                  path="/products"
-                  element={<Inventory rows={rows} session={session} />}
-                />
-                <Route path="/movements" element={<Movements rows={rows} />} />
-                <Route
-                  path="/purchases"
-                  element={
-                    <Checkout
-                      key={location.search}
-                      rows={rows}
-                      session={session}
-                      mode="purchase"
-                    />
-                  }
-                />
-                <Route
-                  path="/suppliers"
-                  element={
-                    <Parties rows={rows} session={session} kind="supplier" />
-                  }
-                />
-                <Route
-                  path="/rates"
-                  element={<Rates rows={rows} session={session} />}
-                />
-                <Route
-                  path="/khata"
-                  element={
-                    <Parties
-                      rows={rows}
-                      session={session}
-                      kind="customer"
-                      khata
-                    />
-                  }
-                />
-                <Route
-                  path="/customers"
-                  element={
-                    <Parties rows={rows} session={session} kind="customer" />
-                  }
-                />
-                <Route
-                  path="/cheques"
-                  element={<Cheques rows={rows} session={session} />}
-                />
-                <Route
-                  path="/expenses"
-                  element={<Expenses rows={rows} session={session} />}
-                />
-                <Route
-                  path="/cash"
-                  element={<CashBook rows={rows} session={session} />}
-                />
-                <Route
-                  path="/reports/:report?"
-                  element={<Reports rows={rows} />}
-                />
-                <Route path="/activity" element={<Activity rows={rows} />} />
-                <Route
-                  path="/settings"
-                  element={
-                    <Settings
-                      rows={rows}
-                      session={session}
-                      theme={theme}
-                      changeTheme={chooseTheme}
-                      scope={scope}
-                      language={lang}
-                      changeLanguage={chooseLanguage}
-                      openDemo={openDemo}
-                    />
-                  }
-                />
-                <Route
-                  path="/sync"
-                  element={
-                    <Synchronization
-                      session={session}
-                      online={online}
-                      status={status}
-                    />
-                  }
-                />
-                <Route path="*" element={<Navigate to="/" replace />} />
-              </Routes>
-            </motion.div>
-          )}
-        </main>
-      </div>
-      <nav className="bottom-tabs">
-        {[
-          ['Dashboard', '/', LayoutDashboard],
-          ['New sale', '/sale', ShoppingCart],
-          ['Products', '/products', Package],
-          ['Khata', '/khata', BookOpen],
-        ].map(([label, path, Icon]) => {
-          const TabIcon = Icon as typeof Package
-          return (
-            <NavLink key={String(path)} end={path === '/'} to={String(path)}>
-              <TabIcon size={19} />
-              {t(String(label))}
-            </NavLink>
-          )
-        })}
-        <button onClick={() => setDrawer(true)}>
-          <Menu size={19} /> More
-        </button>
-      </nav>
-      <AnimatePresence>
-        {palette && (
-          <Palette rows={rows} close={() => setPalette(false)} navigate={nav} />
+          </WorkflowPage>
         )}
-      </AnimatePresence>
-      {notifications && (
-        <Modal title="Notifications" close={() => setNotifications(false)}>
-          <div className="stack-list">
-            {alerts.length > 0 && (
-              <Link to="/products" onClick={() => setNotifications(false)}>
-                {alerts.length} products at or below minimum stock
-              </Link>
-            )}
-            {cheques.some((c) => c.data.due && c.data.due <= today) && (
-              <Link to="/cheques" onClick={() => setNotifications(false)}>
-                Cheques need attention
-              </Link>
-            )}
-            {creditAlerts.length > 0 && (
-              <Link to="/khata" onClick={() => setNotifications(false)}>
-                {creditAlerts.length} customers above their credit limit
-              </Link>
-            )}
-            {syncError && (
-              <Link to="/sync" onClick={() => setNotifications(false)}>
-                Synchronization failure
-              </Link>
-            )}
-            {!alerts.length &&
-              !creditAlerts.length &&
-              !syncError &&
-              !cheques.some((c) => c.data.due && c.data.due <= today) && (
-                <p>You’re all caught up.</p>
-              )}
-          </div>
-        </Modal>
-      )}
-      {profile && (
-        <Modal title={displayName + ' · Owner'} close={() => setProfile(false)}>
-          <div className="actions">
-            <Button
-              onClick={() => {
-                setProfile(false)
-                lock()
-              }}
-            >
-              <Lock size={16} /> Lock
-            </Button>
-            <Button
-              onClick={() => chooseTheme(theme === 'dark' ? 'light' : 'dark')}
-            >
-              <Sun size={16} /> Theme
-            </Button>
-            <Button onClick={changeWorkspace}>
-              <Cloud size={16} /> Switch workspace
-            </Button>
-            <Button onClick={signOut}>
-              <LogOut size={16} /> Log out
-            </Button>
-          </div>
-        </Modal>
-      )}
-    </div>
+      </div>
+    </WorkflowHost.Provider>
   )
 }
 function SaleRoute({ rows, session }: { rows: Row[]; session: Session }) {
@@ -1002,7 +1034,7 @@ function Palette({
     navigate(path)
   }
   return (
-    <Modal title="Search workspace" close={close}>
+    <WorkflowPage title="Search workspace" close={close}>
       <Command shouldFilter={false}>
         <Command.Input
           autoFocus
@@ -1045,7 +1077,7 @@ function Palette({
                   .map((p) => (
                     <Command.Item
                       key={p.id}
-                      onSelect={() => open('/sale?product=' + p.id)}
+                      onSelect={() => open('/products?product=' + p.id)}
                     >
                       <Package size={16} />
                       {p.data.name} · {money(p.data.units?.[0]?.retail)}
@@ -1084,7 +1116,7 @@ function Palette({
           )}
         </Command.List>
       </Command>
-    </Modal>
+    </WorkflowPage>
   )
 }
 createRoot(document.getElementById('root')!).render(

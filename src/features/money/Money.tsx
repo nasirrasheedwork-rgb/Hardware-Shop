@@ -34,7 +34,8 @@ import {
   DateFilter,
   Field,
   GridTable,
-  Modal,
+  WorkflowPage,
+  SearchInput,
   Page,
   Panel,
   Print,
@@ -89,6 +90,7 @@ export function Parties({
     [from, setFrom] = useState(''),
     [to, setTo] = useState(''),
     [view, setView] = useState('Ledger'),
+    [accountQuery, setAccountQuery] = useState(''),
     [printing, setPrinting] = useState(false)
   const all = active(rows, khata ? tab : kind),
     party = all.find((p) => p.id === params.get('party')),
@@ -358,7 +360,10 @@ export function Parties({
         </Panel>
       )}
       {party && !pay && editor === null && (
-        <Modal title={party.data.name || 'Account'} close={() => choose('')}>
+        <WorkflowPage
+          title={party.data.name || 'Account'}
+          close={() => choose('')}
+        >
           <p>
             {[party.data.partyType, party.data.phone, party.data.address]
               .filter(Boolean)
@@ -428,6 +433,11 @@ export function Parties({
               </>
             )}
           </div>
+          <SearchInput
+            label="Search account records"
+            value={accountQuery}
+            onChange={setAccountQuery}
+          />
           <div className="chips">
             {['Ledger', 'Invoices', 'Payments'].map((t) => (
               <button
@@ -473,27 +483,44 @@ export function Parties({
                   Share statement
                 </Button>
               </div>
-              <GridTable head={ledgerHead} body={printRows} />
+              <GridTable
+                head={ledgerHead}
+                body={printRows.filter((line) =>
+                  matches(accountQuery, ...line.map(String)),
+                )}
+              />
             </>
           ) : (
             <GridTable
               head={['Date', 'Reference', 'Amount']}
-              body={(view === 'Invoices' ? invoices : payments).map((r) => [
-                dayLabel(r.data.date || shopDay()),
-                <button
-                  className="text-button"
-                  onClick={() => nav('/slips?document=' + (r.data.ref || r.id))}
-                >
-                  {r.data.code || r.data.method}
-                </button>,
-                money(r.data.total ?? r.data.amount),
-              ])}
+              body={(view === 'Invoices' ? invoices : payments)
+                .filter((r) =>
+                  matches(
+                    accountQuery,
+                    r.data.code,
+                    r.data.date,
+                    r.data.method,
+                    r.data.note,
+                  ),
+                )
+                .map((r) => [
+                  dayLabel(r.data.date || shopDay()),
+                  <button
+                    className="text-button"
+                    onClick={() =>
+                      nav('/slips?document=' + (r.data.ref || r.id))
+                    }
+                  >
+                    {r.data.code || r.data.method}
+                  </button>,
+                  money(r.data.total ?? r.data.amount),
+                ])}
             />
           )}
-        </Modal>
+        </WorkflowPage>
       )}
       {editor !== null && (
-        <Modal
+        <WorkflowPage
           title={editor ? 'Edit contact' : 'Add contact'}
           close={() => setEditor(null)}
         >
@@ -558,10 +585,10 @@ export function Parties({
             </div>
             <button className="primary">Save contact</button>
           </form>
-        </Modal>
+        </WorkflowPage>
       )}
       {pay && (
-        <Modal title="Record payment" close={() => setPay(false)}>
+        <WorkflowPage title="Record payment" close={() => setPay(false)}>
           <PaymentForm
             rows={all}
             records={rows}
@@ -574,7 +601,7 @@ export function Parties({
               nav('/slips?document=' + id)
             }}
           />
-        </Modal>
+        </WorkflowPage>
       )}
       {printing && party && (
         <Print
@@ -767,12 +794,21 @@ function PaymentForm({
 }
 export function Cheques({ rows, session }: { rows: Row[]; session: Session }) {
   const [tab, set] = useState('Pending')
+  const [query, setQuery] = useState('')
   const events = new Map(
     active(rows, 'cheque_event').map((r) => [r.data.ref, r.data.status]),
   )
   const found = active(rows, 'payment').filter(
     (r) =>
-      r.data.method === 'Cheque' && (events.get(r.id) || 'Pending') === tab,
+      r.data.method === 'Cheque' &&
+      (events.get(r.id) || 'Pending') === tab &&
+      matches(
+        query,
+        r.data.cheque,
+        r.data.due,
+        r.data.code,
+        rows.find((p) => p.id === r.data.party)?.data.name,
+      ),
   )
   const mark = async (id: string, status: 'Cleared' | 'Bounced') => {
     try {
@@ -789,6 +825,13 @@ export function Cheques({ rows, session }: { rows: Row[]; session: Session }) {
         subtitle="Review incoming and outgoing cheques and their due dates."
       />
       <Panel title="Cheque register">
+        <div className="toolbar">
+          <SearchInput
+            label="Search cheque number or party"
+            value={query}
+            onChange={setQuery}
+          />
+        </div>
         <div className="chips">
           {['Pending', 'Cleared', 'Bounced'].map((s) => (
             <button
@@ -842,6 +885,7 @@ export function Cheques({ rows, session }: { rows: Row[]; session: Session }) {
 }
 export function Expenses({ rows, session }: { rows: Row[]; session: Session }) {
   const [params] = useSearchParams()
+  const [query, setQuery] = useState('')
   const [expenseMethod, setExpenseMethod] = useState('Cash')
   const [add, set] = useState(params.get('action') === 'add'),
     [from, setFrom] = useState(''),
@@ -852,6 +896,7 @@ export function Expenses({ rows, session }: { rows: Row[]; session: Session }) {
       ?.data.note?.split('\n')
       .filter(Boolean) || expenses
   const data = active(rows, 'expense')
+    .filter((r) => matches(query, r.data.name, r.data.note, r.data.method))
     .filter(
       (r) =>
         (!from || (r.data.date || '') >= from) &&
@@ -917,6 +962,13 @@ export function Expenses({ rows, session }: { rows: Row[]; session: Session }) {
           </Badge>
         }
       >
+        <div className="toolbar">
+          <SearchInput
+            label="Search expenses"
+            value={query}
+            onChange={setQuery}
+          />
+        </div>
         <DateFilter
           from={from}
           to={to}
@@ -937,7 +989,7 @@ export function Expenses({ rows, session }: { rows: Row[]; session: Session }) {
         />
       </Panel>
       {add && (
-        <Modal title="Add expense" close={() => set(false)}>
+        <WorkflowPage title="Add expense" close={() => set(false)}>
           <form onSubmit={save}>
             <div className="form-grid">
               <Field label="Category">
@@ -995,19 +1047,34 @@ export function Expenses({ rows, session }: { rows: Row[]; session: Session }) {
             </div>
             <button className="primary">Save expense</button>
           </form>
-        </Modal>
+        </WorkflowPage>
       )}
     </>
   )
 }
 export function CashBook({ rows, session }: { rows: Row[]; session: Session }) {
+  const [query, setQuery] = useState('')
   const [date, setDate] = useState(shopDay()),
     [count, setCount] = useState(''),
     [note, setNote] = useState('')
   const expected = cashTotal(rows, date),
     counted = paisa(Number(count))
   const entries = rows
-    .filter((r) => !r.deleted_at && r.data.date === date && r.data.cash)
+    .filter(
+      (r) =>
+        !r.deleted_at &&
+        r.data.date === date &&
+        r.data.cash &&
+        matches(
+          query,
+          r.kind,
+          r.data.name,
+          r.data.code,
+          r.data.method,
+          r.data.note,
+          rows.find((p) => p.id === r.data.ref)?.data.code,
+        ),
+    )
     .sort((a, b) => a.created_at.localeCompare(b.created_at))
   async function close(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -1061,6 +1128,13 @@ export function CashBook({ rows, session }: { rows: Row[]; session: Session }) {
       />
       <div className="two">
         <Panel title="Cash timeline">
+          <div className="toolbar">
+            <SearchInput
+              label="Search cash entries"
+              value={query}
+              onChange={setQuery}
+            />
+          </div>
           <GridTable
             head={['Reference', 'Entry', 'Cash in', 'Cash out']}
             body={entries.map((r) => [

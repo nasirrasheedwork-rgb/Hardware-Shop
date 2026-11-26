@@ -16,6 +16,7 @@ import {
   backup,
   dayLabel,
   device,
+  matches,
   restore,
   shopDay,
   type Data,
@@ -29,7 +30,8 @@ import {
   Empty,
   Field,
   GridTable,
-  Modal,
+  WorkflowPage,
+  SearchInput,
   Page,
   Panel,
 } from '../../components/ui'
@@ -74,6 +76,7 @@ export function Settings({
 }) {
   const [params, setParams] = useSearchParams(),
     tab = params.get('tab') || 'Shop profile',
+    [settingsQuery, setSettingsQuery] = useState(''),
     [cat, setCat] = useState<string | null>(null),
     [busy, setBusy] = useState(false),
     [confirm, setConfirm] = useState(false)
@@ -212,15 +215,22 @@ export function Settings({
       />
       <div className="settings-grid">
         <nav className="panel settings-nav" aria-label="Settings sections">
-          {settingTabs.map((t) => (
-            <button
-              key={t}
-              className={tab === t ? 'selected' : ''}
-              onClick={() => setParams({ tab: t })}
-            >
-              {t}
-            </button>
-          ))}
+          <SearchInput
+            label="Search settings"
+            value={settingsQuery}
+            onChange={setSettingsQuery}
+          />
+          {settingTabs
+            .filter((tab) => matches(settingsQuery, tab))
+            .map((t) => (
+              <button
+                key={t}
+                className={tab === t ? 'selected' : ''}
+                onClick={() => setParams({ tab: t })}
+              >
+                {t}
+              </button>
+            ))}
         </nav>
         <Panel
           title={tab}
@@ -460,7 +470,7 @@ export function Settings({
         </Panel>
       </div>
       {cat !== null && (
-        <Modal
+        <WorkflowPage
           title={cat ? 'Edit category' : 'Add category'}
           close={() => setCat(null)}
         >
@@ -493,10 +503,10 @@ export function Settings({
             </label>
             <button className="primary">Save category</button>
           </form>
-        </Modal>
+        </WorkflowPage>
       )}
       {confirm && (
-        <Modal title="Clear demo data" close={() => setConfirm(false)}>
+        <WorkflowPage title="Clear demo data" close={() => setConfirm(false)}>
           <p>Remove the sample records from this workspace?</p>
           <button
             className="primary"
@@ -505,7 +515,7 @@ export function Settings({
           >
             Clear sample records
           </button>
-        </Modal>
+        </WorkflowPage>
       )}
     </>
   )
@@ -551,7 +561,7 @@ function Backup({ session }: { session: Session }) {
         </label>
       </div>
       {file && (
-        <Modal title="Restore backup" close={() => setFile(null)}>
+        <WorkflowPage title="Restore backup" close={() => setFile(null)}>
           <p>Replace this device’s records with {file.name}?</p>
           <button
             className="primary"
@@ -560,7 +570,7 @@ function Backup({ session }: { session: Session }) {
           >
             Restore records
           </button>
-        </Modal>
+        </WorkflowPage>
       )}
     </>
   )
@@ -574,6 +584,7 @@ export function Synchronization({
   online: boolean
   status: string
 }) {
+  const [query, setQuery] = useState('')
   const queue =
       useLiveQuery(() => session.db.sync_queue.toArray(), [session.db]) || [],
     last = useLiveQuery(
@@ -630,14 +641,23 @@ export function Synchronization({
         title="Pending changes"
         action={<Badge tone="info">{queue.length}</Badge>}
       >
+        <div className="toolbar">
+          <SearchInput
+            label="Search pending changes"
+            value={query}
+            onChange={setQuery}
+          />
+        </div>
         <GridTable
           head={['Batch', 'Records', 'Attempts', 'Status']}
-          body={queue.map((r) => [
-            r.batch.slice(0, 8),
-            r.rows.length,
-            r.attempts,
-            r.error || 'Queued',
-          ])}
+          body={queue
+            .filter((r) => matches(query, r.batch, r.error || 'Queued'))
+            .map((r) => [
+              r.batch.slice(0, 8),
+              r.rows.length,
+              r.attempts,
+              r.error || 'Queued',
+            ])}
           empty="All changes on this device are up to date."
         />
       </Panel>
@@ -645,7 +665,19 @@ export function Synchronization({
   )
 }
 export function Activity({ rows }: { rows: Row[] }) {
+  const [query, setQuery] = useState('')
   const events = active(rows, 'audit')
+    .filter((r) =>
+      matches(
+        query,
+        r.data.status,
+        r.data.name,
+        r.data.note,
+        r.data.ref,
+        r.device_id,
+        dayLabel(shopDay(r.created_at)),
+      ),
+    )
     .sort((a, b) => b.created_at.localeCompare(a.created_at))
     .slice(0, 300)
   return (
@@ -655,6 +687,13 @@ export function Activity({ rows }: { rows: Row[] }) {
         subtitle="Review changes made across this workspace."
       />
       <Panel title="Recent activity">
+        <div className="toolbar">
+          <SearchInput
+            label="Search activity"
+            value={query}
+            onChange={setQuery}
+          />
+        </div>
         {events.length ? (
           <div className="timeline">
             {events.map((r) => (

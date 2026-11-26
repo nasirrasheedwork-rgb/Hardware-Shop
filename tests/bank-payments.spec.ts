@@ -8,7 +8,10 @@ test('checkout caps split payments and later Udhar collection credits the assign
     await page
       .getByRole('button', { name: 'Add bank account', exact: true })
       .click()
-    await page.getByRole('dialog').getByLabel('Account name').fill(name)
+    await page
+      .locator('.workflow-page:visible')
+      .getByLabel('Account name')
+      .fill(name)
     await page.getByRole('button', { name: 'Save bank account' }).click()
     await expect(page.getByRole('cell', { name, exact: true })).toBeVisible()
   }
@@ -19,11 +22,11 @@ test('checkout caps split payments and later Udhar collection credits the assign
   await material.press('Enter')
   await page.getByRole('button', { name: 'Quick add customer' }).click()
   await page
-    .getByRole('dialog')
+    .locator('.workflow-page:visible')
     .getByLabel('Name', { exact: true })
     .fill('Bank Test Customer')
   await page
-    .getByRole('dialog')
+    .locator('.workflow-page:visible')
     .getByRole('button', { name: 'Add customer', exact: true })
     .click()
   await expect(page.getByText('Customer added', { exact: true })).toBeVisible()
@@ -49,19 +52,19 @@ test('checkout caps split payments and later Udhar collection credits the assign
     .getByLabel('Udhar collection bank')
     .selectOption({ label: 'Meezan Shop' })
   await page.keyboard.press('F8')
-  await expect(page.getByRole('dialog')).toContainText(
+  await expect(page.locator('.workflow-page:visible')).toContainText(
     'Udhar collection bank Meezan Shop',
   )
   await expect(
     page
-      .getByRole('dialog')
+      .locator('.workflow-page:visible')
       .getByRole('row')
       .filter({ has: page.getByRole('cell', { name: 'Balance', exact: true }) })
       .getByRole('cell', { name: 'Rs 35', exact: true }),
   ).toBeVisible()
 
   await page.getByRole('button', { name: 'Collect Udhar', exact: true }).click()
-  const payment = page.getByRole('dialog')
+  const payment = page.locator('.workflow-page:visible')
   await expect(payment.getByLabel('Method')).toHaveValue('Bank')
   const assigned = await payment
     .getByLabel('Bank account')
@@ -71,10 +74,10 @@ test('checkout caps split payments and later Udhar collection credits the assign
   await payment.getByLabel('Amount (Rs)').fill('100')
   await expect(payment.getByLabel('Amount (Rs)')).toHaveValue('35')
   await payment.getByRole('button', { name: 'Save payment' }).click()
-  await expect(page.getByRole('dialog')).toContainText(
+  await expect(page.locator('.workflow-page:visible')).toContainText(
     'Bank account Meezan Shop',
   )
-  await page.getByRole('button', { name: 'Close', exact: true }).click()
+  await page.getByRole('button', { name: 'Back', exact: true }).click()
 
   await page
     .getByRole('link', { name: 'Dashboard', exact: true })

@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Badge, GridTable, Panel } from '../../components/ui'
+import { Badge, GridTable, Panel, SearchInput } from '../../components/ui'
 import { bankEntries, banks } from '../../lib/db/banks'
-import { dayLabel, money, type Row } from '../../lib/db'
+import { dayLabel, matches, money, type Row } from '../../lib/db'
 
 export function DashboardBanks({ rows }: { rows: Row[] }) {
   const accounts = banks(rows)
   const [selected, select] = useState('')
+  const [query, setQuery] = useState('')
   const account = accounts.find((row) => row.id === selected) || accounts[0]
   const entries = account ? bankEntries(rows, account.id) : []
   const balance =
@@ -37,6 +38,13 @@ export function DashboardBanks({ rows }: { rows: Row[] }) {
               {money(balance)}
             </Badge>
           </p>
+          <div className="toolbar">
+            <SearchInput
+              label="Search bank transactions"
+              value={query}
+              onChange={setQuery}
+            />
+          </div>
           <GridTable
             head={['Date', 'Reference', 'Money in', 'Money out']}
             empty="No transactions for this bank yet."

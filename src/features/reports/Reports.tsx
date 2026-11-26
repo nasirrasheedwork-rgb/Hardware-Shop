@@ -28,6 +28,7 @@ import {
   balance,
   dayLabel,
   money,
+  matches,
   shopDay,
   summarizeStock,
   type Row,
@@ -40,6 +41,7 @@ import {
   GridTable,
   Page,
   Panel,
+  SearchInput,
   Print,
 } from '../../components/ui'
 import { cost, gross, signed, within } from './Overview'
@@ -98,6 +100,7 @@ export function Reports({ rows }: { rows: Row[] }) {
     [from, setFrom] = useState(shift(today, -29)),
     [to, setTo] = useState(today),
     [group, setGroup] = useState('Day'),
+    [query, setQuery] = useState(''),
     [printing, setPrinting] = useState(false)
   const current = reports.find((r) => r[0] === report),
     products = active(rows, 'product'),
@@ -248,20 +251,34 @@ export function Reports({ rows }: { rows: Row[] }) {
           title="Reports"
           subtitle="Review sales, inventory and shop finances."
         />
+        <div className="toolbar">
+          <SearchInput
+            label="Search reports"
+            value={query}
+            onChange={setQuery}
+          />
+        </div>
         <div className="report-grid">
-          {reports.map(([id, name, desc, Icon]) => (
-            <Link className="panel report-tile" to={'/reports/' + id} key={id}>
-              <span className="avatar">
-                <Icon size={20} />
-              </span>
-              <h2>{name}</h2>
-              <p>{desc}</p>
-            </Link>
-          ))}
+          {reports
+            .filter(([, name, desc]) => matches(query, name, desc))
+            .map(([id, name, desc, Icon]) => (
+              <Link
+                className="panel report-tile"
+                to={'/reports/' + id}
+                key={id}
+              >
+                <span className="avatar">
+                  <Icon size={20} />
+                </span>
+                <h2>{name}</h2>
+                <p>{desc}</p>
+              </Link>
+            ))}
         </div>
       </>
     )
-  const display = data.map((r) =>
+  const filtered = data.filter((row) => matches(query, ...row.map(String)))
+  const display = filtered.map((r) =>
     r.map((c, i) =>
       typeof c === 'number' && headers[i].includes('PKR')
         ? money(Math.round(c * 100))
@@ -276,7 +293,7 @@ export function Reports({ rows }: { rows: Row[] }) {
         : report === 'closing' || report === 'product-profit'
           ? 3
           : 1
-  const chart = data
+  const chart = filtered
     .slice(0, 25)
     .map((r) => ({ name: r[0], value: Number(r[chartIndex]) }))
   return (
@@ -289,7 +306,9 @@ export function Reports({ rows }: { rows: Row[] }) {
             <Link className="button" to="/reports">
               <FileBarChart size={16} /> All reports
             </Link>
-            <Button onClick={() => void exportRows(current[1], headers, data)}>
+            <Button
+              onClick={() => void exportRows(current[1], headers, filtered)}
+            >
               Export Excel
             </Button>
             <Button
@@ -306,6 +325,11 @@ export function Reports({ rows }: { rows: Row[] }) {
       />
       <Panel title="Filters">
         <div className="toolbar">
+          <SearchInput
+            label="Search report rows"
+            value={query}
+            onChange={setQuery}
+          />
           {!['stock', 'low', 'balances'].includes(report || '') && (
             <DateFilter
               from={from}

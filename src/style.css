@@ -1712,3 +1712,41 @@ dialog .metrics {
   color: var(--link);
   border-color: var(--link);
 }
+
+.workflow-host:empty {
+  display: none;
+}
+@media screen {
+  .content:has(.workflow-page) > :not(.workflow-host):not(.demo-strip) {
+    display: none;
+  }
+  .workflow-host > .workflow-page:not(:last-child) {
+    display: none;
+  }
+}
+.workflow-page .page-head {
+  align-items: center;
+}
+.workflow-page h1:focus {
+  outline: none;
+}
+.workflow-body > p,
+.workflow-body > .actions,
+.workflow-body > .list-search {
+  margin-bottom: 14px;
+}
+.workflow-body .form-grid {
+  max-width: 960px;
+}
+.workflow-body > .scroll-table {
+  margin-bottom: 12px;
+}
+.list-search {
+  max-width: 380px;
+  width: 100%;
+}
+@media print {
+  .workflow-host {
+    display: none !important;
+  }
+}
