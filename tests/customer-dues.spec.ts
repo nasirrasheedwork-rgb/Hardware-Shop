@@ -1,0 +1,22 @@
+import { expect, test } from '@playwright/test'
+
+test('customer dues show dated weekdays and historical balances', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-11-26T07:00:00Z'))
+  await page.goto('/')
+  const card = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Top customers by amount due' }) })
+  const days = card.getByRole('group', { name: 'Day of week' })
+  await expect(card.getByText('23-11-2026 to 29-11-2026')).toBeVisible()
+  await expect(days.getByRole('button')).toHaveCount(7)
+  await expect(days.getByRole('button', { name: 'Thu 26-11-2026' })).toHaveAttribute('aria-pressed', 'true')
+  const current = await card.locator('.stack-list').innerText()
+  await days.getByRole('button', { name: 'Mon 23-11-2026' }).click()
+  await expect(card.getByText('Balances as of 23-11-2026')).toBeVisible()
+  expect(await card.locator('.stack-list').innerText()).not.toBe(current)
+  await days.getByRole('button', { name: 'Sun 29-11-2026' }).click()
+  await expect(card.getByText('Balances as of 29-11-2026')).toBeVisible()
+  await card.getByRole('button', { name: 'Previous week' }).click()
+  await expect(card.getByText('16-11-2026 to 22-11-2026')).toBeVisible()
+  await expect(days.getByRole('button', { name: 'Sun 22-11-2026' })).toHaveAttribute('aria-pressed', 'true')
+  await card.getByRole('button', { name: 'Next week' }).click()
+  await expect(card.getByText('Balances as of 26-11-2026')).toBeVisible()
+})

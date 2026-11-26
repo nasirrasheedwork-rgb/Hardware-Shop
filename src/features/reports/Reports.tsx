@@ -42,7 +42,8 @@ import {
   Panel,
   Print,
 } from '../../components/ui'
-import { cost, gross, shift, signed, within } from './Overview'
+import { cost, gross, signed, within } from './Overview'
+import { shift } from './dates'
 const reports = [
   ['sales', 'Sales', 'Sales from your invoice and return register.', BarChart3],
   [

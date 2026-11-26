@@ -52,15 +52,11 @@ import {
   GridTable,
   Page,
   Panel,
-  share,
 } from '../../components/ui'
 import { cashTotal } from '../sales/transactions'
 import { ProductAvatar } from '../inventory/Inventory'
-export const shift = (day: string, delta: number) => {
-  const d = new Date(day + 'T12:00:00Z')
-  d.setUTCDate(d.getUTCDate() + delta)
-  return shopDay(d)
-}
+import { CustomerDues } from './CustomerDues'
+import { shift } from './dates'
 const formatShort = (p: number) =>
   Math.abs(p) >= 1e9
     ? 'Rs ' + (p / 1e9).toFixed(2).replace(/0$/, '') + ' Cr'
@@ -676,36 +672,7 @@ export function Overview({
         </Panel>
       </div>
       <div className="three">
-        <Panel title="Top customers by amount due">
-          {dues.length ? (
-            <div className="stack-list">
-              {dues.slice(0, 5).map(({ p, due }) => (
-                <div key={p.id}>
-                  <Link to={'/khata?party=' + p.id}>{p.data.name}</Link>
-                  <strong>{money(due)}</strong>
-                  {p.data.phone && (
-                    <Button
-                      onClick={() =>
-                        share(
-                          p.data.phone,
-                          'Hello ' +
-                            p.data.name +
-                            ', your balance is ' +
-                            money(due) +
-                            '. Thank you.',
-                        )
-                      }
-                    >
-                      Remind
-                    </Button>
-                  )}
-                </div>
-              ))}
-            </div>
-          ) : (
-            <Empty text="There are no outstanding customer balances." />
-          )}
-        </Panel>
+        <CustomerDues rows={rows} customers={customers} />
         <Panel title="Top selling products">
           {items.size ? (
             <div className="stack-list">
