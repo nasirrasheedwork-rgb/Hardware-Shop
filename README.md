@@ -11,6 +11,8 @@ npm ci
 npm run dev
 ```
 
+Open **Shop guide** in the sidebar for setup steps, tab-by-tab instructions and keyboard shortcuts.
+
 The first visit opens a separate demo workspace with 25 products, 5 customers, 2 suppliers and 7 days of sample sales. Select **Switch workspace → Open local shop** to start an empty shop. Use **Settings → Shop profile** and **Settings → Security** to set the display details and offline PIN. The PIN gates the app on this browser profile. IndexedDB and exported backups remain readable to someone with access to the operating system account.
 
 Manage the catalog hierarchy under **Units and categories** in **Settings**. The **Payment methods** section controls which methods appear in sales, purchases, standalone payments and expenses. Cash remains available, and historical documents retain their original payment methods.

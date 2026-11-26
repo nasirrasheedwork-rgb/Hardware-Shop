@@ -727,13 +727,17 @@ export function Overview({
           <div className="quick-actions">
             {[
               { label: 'New sale', route: '/sale', icon: ShoppingCart },
-              { label: 'Receive payment', route: '/khata', icon: Wallet },
+              {
+                label: 'Receive payment',
+                route: '/khata?action=payment',
+                icon: Wallet,
+              },
               ...(owner
                 ? [
                     { label: 'New purchase', route: '/purchases', icon: Truck },
                     {
                       label: 'Add expense',
-                      route: '/expenses',
+                      route: '/expenses?action=add',
                       icon: ReceiptText,
                     },
                     { label: 'Update rates', route: '/rates', icon: Tags },

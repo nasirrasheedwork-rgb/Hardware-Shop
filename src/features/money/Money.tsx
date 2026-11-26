@@ -79,7 +79,7 @@ export function Parties({
     [tab, setTab] = useState<'customer' | 'supplier'>(kind),
     [query, set] = useState(''),
     [editor, setEditor] = useState<string | null>(null),
-    [pay, setPay] = useState(false),
+    [pay, setPay] = useState(khata && params.get('action') === 'payment'),
     [from, setFrom] = useState(''),
     [to, setTo] = useState(''),
     [view, setView] = useState('Ledger'),
@@ -743,7 +743,8 @@ export function Cheques({ rows, session }: { rows: Row[]; session: Session }) {
   )
 }
 export function Expenses({ rows, session }: { rows: Row[]; session: Session }) {
-  const [add, set] = useState(false),
+  const [params] = useSearchParams()
+  const [add, set] = useState(params.get('action') === 'add'),
     [from, setFrom] = useState(''),
     [to, setTo] = useState('')
   const custom =

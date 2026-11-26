@@ -81,6 +81,8 @@ import '@fontsource-variable/inter'
 import '@fontsource/noto-nastaliq-urdu/400.css'
 import './style.css'
 
+import { Guide } from './features/system/Guide'
+
 const groups = [
   [
     'Main',
@@ -123,6 +125,7 @@ const groups = [
     [
       ['Settings', '/settings', SettingsIcon],
       ['Synchronization', '/sync', RefreshCw],
+      ['Shop guide', '/guide', BookOpen],
     ],
   ],
 ] as const
@@ -760,6 +763,7 @@ function Shell({
               transition={{ duration: 0.22 }}
             >
               <Routes>
+                <Route path="/guide" element={<Guide />} />
                 <Route
                   path="/"
                   element={
