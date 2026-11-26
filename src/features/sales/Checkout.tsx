@@ -187,14 +187,14 @@ export function Checkout({
   const firstPaid =
     method === 'Credit'
       ? 0
-      : received === '' && !split
+      : received === ''
         ? totals.total
         : clamp(received, totals.total)
   const secondLimit = totals.total - firstPaid
+  const canSplit = method !== 'Credit' && secondLimit > 0
+  const showSecond = split && canSplit
   const secondPaid =
-    split && second !== 'Credit' && method !== 'Credit'
-      ? clamp(secondValue, secondLimit)
-      : 0
+    showSecond && second !== 'Credit' ? clamp(secondValue, secondLimit) : 0
   const paid = firstPaid + secondPaid
   const outstanding = totals.total - paid
   const bankOptions = accounts.map((account) => (
@@ -202,7 +202,13 @@ export function Checkout({
       {account.data.name}
     </option>
   ))
-  const showSecond = split && method !== 'Credit'
+  useEffect(() => {
+    if (!canSplit && split) {
+      setSplit(false)
+      setSecondValue('')
+      setSecondBank('')
+    }
+  }, [canSplit, split])
   const save = async (kind: Mode | 'held', print = false, accepted = false) => {
     if (saving.current) return
     saving.current = true
@@ -274,7 +280,9 @@ export function Checkout({
         subtitle={
           purchase
             ? 'Receive materials and track supplier balances.'
-            : 'Find materials and add them to the bill.'
+            : quote
+              ? 'Prepare a price estimate. Stock and customer balances change when you convert it to a sale.'
+              : 'Find materials and add them to the bill.'
         }
         actions={
           purchase ? (
@@ -283,7 +291,7 @@ export function Checkout({
             </Button>
           ) : (
             <Button onClick={() => nav(quote ? '/sale' : '/sale?mode=quote')}>
-              {quote ? 'Sale mode' : 'Quotation mode'}
+              {quote ? 'Back to new sale' : 'Create quotation'}
             </Button>
           )
         }
@@ -666,7 +674,7 @@ export function Checkout({
                     </select>
                   </Field>
                 )}
-                {method !== 'Credit' && (
+                {canSplit && (
                   <label className="check">
                     <input
                       type="checkbox"
