@@ -1685,3 +1685,30 @@ dialog .metrics {
   margin-block: 8px 3px;
   font-size: 11px;
 }
+
+.due-filters {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.due-filters label {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  max-width: 160px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.due-filters input,
+.due-filters button {
+  height: 34px;
+  min-height: 34px;
+  padding-block: 4px;
+  font-size: 12px;
+}
+.due-filters button[aria-pressed='true'] {
+  background: var(--indigo-soft);
+  color: var(--link);
+  border-color: var(--link);
+}

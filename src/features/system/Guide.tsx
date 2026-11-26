@@ -8,7 +8,7 @@ const sections = [
       [
         'Overview',
         '/',
-        'Choose a date range. Review sales, cash, credit and profit, then open an invoice or use Reorder beside a stock alert. In Top customers by amount due, pick a dated weekday to see balances at the end of that day.',
+        'Choose a date range. Review sales, cash, credit and profit, then open an invoice or use Reorder beside a stock alert. In Top customers by amount due, choose a weekday or use Custom date to see amounts due from that day. Select All to return to outstanding balances across all dates.',
       ],
       [
         'New sale',

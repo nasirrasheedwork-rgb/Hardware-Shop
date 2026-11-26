@@ -22,13 +22,13 @@ export function CustomerDues({
   const today = shopDay()
   const currentMonday = mondayOf(today)
   const [week, setWeek] = useState(currentMonday)
-  const [selected, setSelected] = useState(today)
+  const [selected, setSelected] = useState('')
   const sunday = shift(week, 6)
   const dueCustomers = useMemo(() => {
     const balances = new Map<string, number>()
     for (const entry of active(rows, 'ledger')) {
       const { party, date, amount = 0 } = entry.data
-      if (party && date && date <= selected)
+      if (party && (!selected || date === selected))
         balances.set(party, (balances.get(party) || 0) + amount)
     }
     return customers
@@ -45,13 +45,33 @@ export function CustomerDues({
   }, [rows, customers, selected])
 
   function changeWeek(offset: number) {
-    const next = shift(week, offset * 7)
-    setWeek(next)
-    setSelected(next === currentMonday ? today : shift(next, 6))
+    setWeek((current) => shift(current, offset * 7))
+  }
+
+  function selectDate(day: string) {
+    setSelected(day)
+    if (day) setWeek(mondayOf(day))
   }
 
   return (
     <Panel title="Top customers by amount due">
+      <div className="due-filters">
+        <button
+          type="button"
+          aria-pressed={!selected}
+          onClick={() => setSelected('')}
+        >
+          All
+        </button>
+        <label>
+          Custom date
+          <input
+            type="date"
+            value={selected}
+            onChange={(e) => selectDate(e.target.value)}
+          />
+        </label>
+      </div>
       <div className="due-week">
         <button
           type="button"
@@ -68,7 +88,7 @@ export function CustomerDues({
           type="button"
           className="icon"
           aria-label="Next week"
-          disabled={week === currentMonday}
+          disabled={week >= currentMonday}
           onClick={() => changeWeek(1)}
         >
           <ChevronRight size={17} />
@@ -92,7 +112,9 @@ export function CustomerDues({
         })}
       </div>
       <p className="due-date" aria-live="polite">
-        Balances as of {dayLabel(selected)}
+        {selected
+          ? 'Net amount due on ' + dayLabel(selected)
+          : 'Outstanding balances across all dates'}
       </p>
       {dueCustomers.length ? (
         <div className="stack-list">
@@ -102,7 +124,7 @@ export function CustomerDues({
                 {customer.data.name}
               </Link>
               <strong>{money(due)}</strong>
-              {selected === today && customer.data.phone && (
+              {!selected && customer.data.phone && (
                 <Button
                   onClick={() =>
                     share(
@@ -122,7 +144,13 @@ export function CustomerDues({
           ))}
         </div>
       ) : (
-        <Empty text="No outstanding customer balances on this date." />
+        <Empty
+          text={
+            selected
+              ? 'No customers have a net amount due from this date.'
+              : 'No outstanding customer balances.'
+          }
+        />
       )}
     </Panel>
   )
