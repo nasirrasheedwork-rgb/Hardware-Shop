@@ -622,14 +622,32 @@ export function reverseDocument(
     return { changes, result: ref }
   })
 }
+export function cashOpeningRecord(rows: Row[], date: string) {
+  return active(rows, 'settings')
+    .filter(
+      (row) =>
+        row.data.ref === 'cash-opening' &&
+        row.data.date &&
+        row.data.date <= date,
+    )
+    .sort(
+      (a, b) =>
+        b.data.date!.localeCompare(a.data.date!) ||
+        b.updated_at.localeCompare(a.updated_at),
+    )[0]
+}
+
 export function cashTotal(rows: Row[], through = shopDay(), from = '') {
+  const opening = from ? undefined : cashOpeningRecord(rows, through)
+  const start = from || opening?.data.date || ''
+  const initial = opening?.data.amount || 0
   return rows
     .filter(
       (r) =>
         !r.deleted_at &&
         ['payment', 'expense', 'return', 'purchase_return'].includes(r.kind) &&
-        (r.data.date || '') >= from &&
+        (r.data.date || '') >= start &&
         (r.data.date || '') <= through,
     )
-    .reduce((a, r) => a + (r.data.cash || 0), 0)
+    .reduce((a, r) => a + (r.data.cash || 0), initial)
 }

@@ -119,6 +119,10 @@ test('checkout caps split payments and later Udhar collection credits the assign
   await page
     .getByRole('link', { name: 'Khata and payments', exact: true })
     .click()
+  await expect(
+    page.getByRole('button', { name: 'Bank Test Customer', exact: true }),
+  ).toHaveCount(0)
+  await page.getByRole('link', { name: 'Customers', exact: true }).click()
   const customerRow = page
     .getByRole('row')
     .filter({ has: page.getByRole('button', { name: 'Bank Test Customer' }) })

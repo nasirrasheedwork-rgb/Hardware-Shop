@@ -49,6 +49,7 @@ import { ageLabels, receivablesAging } from './aging'
 import {
   cashOf,
   cashTotal,
+  cashOpeningRecord,
   chequeStatus,
   commit,
   ledger,
@@ -158,6 +159,7 @@ export function Parties({
   )
   const filtered = all.filter(
       (p) =>
+        (!khata || tab !== 'customer' || balance(rows, p.id) > 0) &&
         (!purchaseDay || tradeDates.has(p.id)) &&
         matches(query, p.data.name, p.data.phone, p.data.partyType),
     ),
@@ -431,6 +433,11 @@ export function Parties({
             'Balance',
             'Actions',
           ]}
+          empty={
+            khata && tab === 'customer'
+              ? 'No customers with a pending balance match these filters.'
+              : undefined
+          }
           body={filtered.slice(0, 500).map((p) => [
             <button className="text-button person" onClick={() => choose(p.id)}>
               <span className="avatar">
@@ -1300,10 +1307,15 @@ export function Expenses({ rows, session }: { rows: Row[]; session: Session }) {
 }
 export function CashBook({ rows, session }: { rows: Row[]; session: Session }) {
   const [query, setQuery] = useState('')
+  const [settingOpening, setSettingOpening] = useState(false)
   const [date, setDate] = useState(shopDay()),
     [count, setCount] = useState(''),
     [note, setNote] = useState('')
-  const openingCash = cashTotal(rows, shift(date, -1))
+  const openingRecord = cashOpeningRecord(rows, date)
+  const openingCash =
+    openingRecord?.data.date === date
+      ? openingRecord.data.amount || 0
+      : cashTotal(rows, shift(date, -1))
   const expected = cashTotal(rows, date),
     counted = paisa(Number(count))
   const entries = rows
@@ -1323,6 +1335,37 @@ export function CashBook({ rows, session }: { rows: Row[]; session: Session }) {
         ),
     )
     .sort((a, b) => a.created_at.localeCompare(b.created_at))
+  async function saveOpening(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    const amount = paisa(data.get('amount'))
+    try {
+      if (!session.owner || !Number.isSafeInteger(amount) || amount < 0)
+        throw Error('Enter a valid opening cash amount.')
+      await commit(session, (current) => {
+        const previous = cashOpeningRecord(current, date)
+        return {
+          changes: [
+            {
+              kind: 'settings',
+              id: previous?.data.date === date ? previous.id : undefined,
+              data: {
+                ref: 'cash-opening',
+                date,
+                amount,
+                note: value(data, 'note'),
+              },
+            },
+          ],
+          result: null,
+        }
+      })
+      setSettingOpening(false)
+      toast.success('Opening cash saved')
+    } catch (error) {
+      toast.error((error as Error).message)
+    }
+  }
   async function close(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     try {
@@ -1398,7 +1441,16 @@ export function CashBook({ rows, session }: { rows: Row[]; session: Session }) {
             ])}
           />
         </Panel>
-        <Panel title="Day close">
+        <Panel
+          title="Day close"
+          action={
+            session.owner && (
+              <Button onClick={() => setSettingOpening(true)}>
+                Set opening cash
+              </Button>
+            )
+          }
+        >
           <p>
             Expected cash is the recorded cash balance through this date. Count
             the cash in the drawer, enter it below, and save the difference with
@@ -1444,6 +1496,37 @@ export function CashBook({ rows, session }: { rows: Row[]; session: Session }) {
           </form>
         </Panel>
       </div>
+      {settingOpening && (
+        <SidePanel
+          title="Set opening cash"
+          close={() => setSettingOpening(false)}
+        >
+          <p>
+            Enter the actual cash in the drawer at the start of {dayLabel(date)}
+            . This replaces the carried balance for that date. Cash sales,
+            payments and expenses for the day are applied afterward.
+          </p>
+          <form onSubmit={saveOpening}>
+            <Field label="Opening cash (Rs)">
+              <input
+                type="number"
+                name="amount"
+                min="0"
+                step=".01"
+                required
+                defaultValue={Math.max(0, openingCash) / 100}
+              />
+            </Field>
+            <Field label="Note">
+              <input
+                name="note"
+                placeholder="For example, starting drawer float"
+              />
+            </Field>
+            <button className="primary">Save opening cash</button>
+          </form>
+        </SidePanel>
+      )}
       <Panel title="Day-close history">
         <GridTable
           head={['Date', 'Expected', 'Counted', 'Difference', 'Note']}
