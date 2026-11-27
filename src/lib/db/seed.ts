@@ -58,6 +58,21 @@ export function seedCategories(s: Session) {
     result: undefined,
   }))
 }
+export const demoDataVersion = '2'
+
+export function initializeDemo(session: Session) {
+  const { db } = session
+  return db.transaction('rw', db.records, db.sync_queue, db.sync_meta, async () => {
+    const initialized = await db.sync_meta.get('initialized')
+    if (initialized?.value === demoDataVersion) return
+    await db.records.clear()
+    await db.sync_queue.clear()
+    await db.sync_meta.clear()
+    await seedDemoRecords(session)
+    await db.sync_meta.put({ key: 'initialized', value: demoDataVersion })
+  })
+}
+
 export function seedDemo(s: Session) {
   return s.db.transaction(
     'rw',
@@ -159,6 +174,7 @@ async function seedDemoRecords(s: Session) {
         demo: true,
         data: {
           name: name + ' (Demo)',
+          phone: '0300000000' + i,
           partyType: [
             'Builder/Company',
             'Regular',
@@ -175,7 +191,12 @@ async function seedDemoRecords(s: Session) {
           demo: true,
         })
     }
-    for (const name of ['National Cement Supply', 'Al Noor Materials'])
+    changes.push({
+      kind: 'customer',
+      demo: true,
+      data: { name: 'Gulberg Renovations (Demo)', partyType: 'Contractor', phone: '03000000005' },
+    })
+    for (const name of ['National Cement Supply', 'Al Noor Materials', 'Pak Stone Supply'])
       changes.push({
         kind: 'supplier',
         demo: true,

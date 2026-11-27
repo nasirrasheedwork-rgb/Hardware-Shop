@@ -45,7 +45,11 @@ try {
           ],
         },
       },
-      { id: customer, kind: 'customer', data: { name: 'Builder' } },
+      {
+        id: customer,
+        kind: 'customer',
+        data: { name: 'Builder', phone: '03000000000' },
+      },
       { id: supplier, kind: 'supplier', data: { name: 'Quarry' } },
       movement(product, 100, 600000, product, date, 'opening'),
     ],

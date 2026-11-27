@@ -45,7 +45,6 @@ export function collectibleInvoices(rows: Row[], customer?: string) {
       (row) =>
         row.data.customer === customer &&
         row.data.status !== 'Voided' &&
-        row.data.creditBank &&
         invoiceDue(rows, row) > 0,
     )
     .sort(

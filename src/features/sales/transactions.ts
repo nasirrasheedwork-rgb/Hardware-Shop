@@ -1,3 +1,4 @@
+import { receivablesAging } from '../money/aging'
 import {
   active,
   balance,
@@ -79,6 +80,12 @@ export function calculate(
     other,
   }
 }
+export const validCustomerPhone = (phone = '') =>
+  /^[+\d ()-]+$/.test(phone.trim()) &&
+  /^\d{7,15}$/.test(phone.replace(/\D/g, ''))
+export const hasUdharDetails = (customer?: Data) =>
+  !!customer?.name?.trim() && validCustomerPhone(customer.phone)
+
 export function postDocument(
   s: Session,
   input: Data,
@@ -199,7 +206,7 @@ export function postDocument(
     if (paid > totals.total)
       throw Error('Payments cannot exceed the bill total.')
     const party = kind === 'purchase' ? input.supplier : input.customer
-    if (transactional && paid < totals.total && !party)
+    if (kind === 'purchase' && paid < totals.total && !party)
       throw Error('Choose a customer or supplier for the outstanding balance.')
     if (kind === 'purchase' && !party) throw Error('Choose a supplier.')
     if (!party && splits.some((p) => p.method === 'Cheque'))
@@ -214,6 +221,14 @@ export function postDocument(
         )
       : undefined
     if (party && !contact) throw Error('Choose an active account.')
+    if (
+      kind === 'sale' &&
+      paid < totals.total &&
+      !hasUdharDetails(contact?.data)
+    )
+      throw Error(
+        'Enter a customer name and valid phone number before saving an Udhar sale.',
+      )
     const creditBank =
       kind === 'sale' && paid < totals.total ? input.creditBank : undefined
     if (creditBank) checkBank(rows, creditBank)
@@ -310,6 +325,8 @@ export function postPayment(s: Session, input: Data) {
       method === 'Credit'
     )
       throw Error('Enter a valid party and payment.')
+    if (party.kind === 'customer' && amount > balance(rows, party.id))
+      throw Error('Payment cannot exceed the customer balance due.')
     if (!s.owner && party.kind !== 'customer')
       throw Error('Owner access required.')
     if (method === 'Cheque' && (!input.cheque || !input.due))
@@ -324,7 +341,7 @@ export function postPayment(s: Session, input: Data) {
             row.data.status !== 'Voided',
         )
       : undefined
-    if (input.invoice && (!sale || !sale.data.creditBank))
+    if (input.invoice && !sale)
       throw Error('Choose an outstanding Udhar invoice for this customer.')
     if (
       sale &&
@@ -334,7 +351,10 @@ export function postPayment(s: Session, input: Data) {
     if (sale && date < (sale.data.date || ''))
       throw Error('Payment date must be on or after the invoice date.')
     const bank = sale?.data.creditBank || input.bank
-    if (sale && (method !== 'Bank' || (input.bank && input.bank !== bank)))
+    if (
+      sale?.data.creditBank &&
+      (method !== 'Bank' || (input.bank && input.bank !== bank))
+    )
       throw Error('Use the bank assigned to this invoice.')
     if (method === 'Bank') checkBank(rows, bank, true)
     const id = uid(),
@@ -352,6 +372,15 @@ export function postPayment(s: Session, input: Data) {
             amount,
             method,
             bank: method === 'Bank' ? bank : undefined,
+            udharPurchases:
+              party.kind === 'customer' && !sale
+                ? receivablesAging(rows, '9999-12-31').find(
+                    (account) => account.id === party.id,
+                  )?.outstanding
+                : undefined,
+            invoiceBalanceAfter: sale
+              ? invoiceDue(rows, sale) - amount
+              : undefined,
             previousBalance: balance(rows, party.id),
             nextBalance: balance(rows, party.id) - amount,
             value: sign,

@@ -61,7 +61,7 @@ import {
   summarizeStock,
   type Row,
 } from './lib/db'
-import { seedCategories, seedDemo } from './lib/db/seed'
+import { demoDataVersion, initializeDemo, seedCategories } from './lib/db/seed'
 import { cloud, login, startSync, verifyPin } from './lib/sync'
 import { Overview } from './features/reports/Overview'
 import { Reports } from './features/reports/Reports'
@@ -223,22 +223,17 @@ function App() {
     }
   }, [mode])
   useEffect(() => {
-    if (!initializing && !locked && mode !== 'cloud')
-      void db.sync_meta
-        .get('initialized')
-        .then(async (existing) => {
-          if (existing) return
-          if (mode === 'demo') {
-            const seeded = await db.records
-              .where('kind')
-              .equals('product')
-              .count()
-            if (!seeded) await seedDemo(session)
-          } else await seedCategories(session)
-          await db.sync_meta.put({ key: 'initialized', value: '1' })
-        })
-        .catch((e) => toast.error(e.message))
-  }, [db, initializing, locked])
+    if (initializing || locked || mode === 'cloud') return
+    const initialize = async () => {
+      if (mode === 'demo') {
+        await initializeDemo(session)
+      } else if (!(await db.sync_meta.get('initialized'))) {
+        await seedCategories(session)
+        await db.sync_meta.put({ key: 'initialized', value: '1' })
+      }
+    }
+    void initialize().catch(error => toast.error(error.message))
+  }, [db, initializing, locked, mode, session])
   useEffect(() => {
     if (locked || !localStorage.getItem('hardware-pin:' + scope)) return
     let timer: number
@@ -770,7 +765,7 @@ function Shell({
                   Retry
                 </Button>
               </div>
-            ) : !result || (demo && !init) ? (
+            ) : !result || (demo && init?.value !== demoDataVersion) ? (
               <div className="skeleton" aria-label="Loading shop records" />
             ) : (
               <motion.div

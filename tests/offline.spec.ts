@@ -34,18 +34,44 @@ test('offline credit sale, receipt, purchase and expense persist on reload', asy
   await page.getByRole('button', { name: 'Back', exact: true }).click()
   await page.getByRole('link', { name: 'Khata and payments' }).click()
   await page
-    .getByRole('button', { name: 'Record payment', exact: true })
+    .getByRole('row')
+    .filter({
+      has: page.getByRole('button', {
+        name: 'Ahmed Builders (Demo)',
+        exact: true,
+      }),
+    })
+    .getByRole('button', { name: 'Payment', exact: true })
     .click()
   const payment = page.locator('.workflow-page:visible')
-  await payment
-    .getByRole('combobox')
-    .first()
-    .selectOption({ label: 'Ahmed Builders (Demo)' })
-  await payment.getByLabel('Amount (Rs)').fill('85')
+  await expect(
+    payment.getByText('Ahmed Builders (Demo)', { exact: true }),
+  ).toBeVisible()
+  await expect(
+    payment.getByRole('combobox', { name: 'Account', exact: true }),
+  ).toHaveCount(0)
+  await payment.getByLabel('Udhar invoice').selectOption('')
+  const paymentAmount = payment.getByLabel('Amount (Rs)')
+  const max = await paymentAmount.getAttribute('max')
+  expect(Number(max)).toBeGreaterThan(85)
+  await paymentAmount.fill('99999999')
+  await expect(paymentAmount).toHaveValue(max!)
+  await paymentAmount.fill(max!)
   await payment.getByRole('button', { name: 'Save payment' }).click()
-  await expect(page.locator('.workflow-page:visible')).toContainText(
-    'Payment receipt',
-  )
+  await expect(
+    page.getByRole('region', { name: 'Slip details' }),
+  ).toContainText('Payment receipt')
+  const receipt = page.getByRole('region', { name: 'Slip details' })
+  for (const text of [
+    'Whole Udhar account',
+    'White Chips',
+    'Udhar payment date',
+    'Udhar balance before payment',
+    'Udhar balance remaining',
+    'Udhar paid in full',
+  ])
+    await expect(receipt).toContainText(text)
+  await expect(page).toHaveURL((url) => url.pathname === '/khata')
   await page.getByRole('button', { name: 'Back', exact: true }).click()
   await page.getByRole('link', { name: 'Purchases', exact: true }).click()
   await page.getByPlaceholder('Search by name or SR…').fill('White Chips')

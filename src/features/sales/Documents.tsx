@@ -1,3 +1,6 @@
+import { receivablesAging } from '../money/aging'
+import { createPortal } from 'react-dom'
+import type { ReactNode } from 'react'
 import { invoiceDue } from '../../lib/db/banks'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -40,10 +43,12 @@ export function Documents({
   rows,
   session,
   quotes = false,
+  preview,
 }: {
   rows: Row[]
   session: Session
   quotes?: boolean
+  preview?: { id: string; close: () => void; select: (id: string) => void }
 }) {
   const [params, setParams] = useSearchParams(),
     nav = useNavigate(),
@@ -65,11 +70,13 @@ export function Documents({
       ),
     [rows],
   )
-  const doc = docs.find((row) => row.id === params.get('document'))
+  const doc = docs.find(
+    (row) => row.id === (preview?.id ?? params.get('document')),
+  )
   const party = (row: Row) =>
     byId.get(row.data.customer || row.data.supplier || row.data.party || '')
   const today = shopDay()
-  const found = docs
+  const found = (preview ? [] : docs)
     .filter(
       (r) =>
         (!type || r.kind === type) &&
@@ -100,13 +107,14 @@ export function Documents({
     setTimeout(() => window.print(), 160)
   }
   useEffect(() => {
-    if (doc && params.get('print')) {
+    if (!preview && doc && params.get('print')) {
       print(shop?.data.format || '80mm')
       setParams({ document: doc.id }, { replace: true })
     }
   }, [doc?.id])
   const close = () => {
-    setParams({})
+    if (preview) preview.close()
+    else setParams({})
     setReversing('')
     setPrinting('')
   }
@@ -124,129 +132,294 @@ export function Documents({
         paisa(f.get('refund')),
       )
       setReversing('')
-      setParams({ document: id })
+      if (preview) preview.select(id)
+      else setParams({ document: id })
       toast.success('Reversal saved.')
     } catch (e) {
       toast.error((e as Error).message)
     }
   }
+  const Frame = preview ? SlipPanel : WorkflowPage
+  const linkedSale =
+    doc?.kind === 'payment' && doc.data.invoice
+      ? byId.get(doc.data.invoice)
+      : undefined
+  const generalUdhar =
+    doc?.kind === 'payment' &&
+    !doc.data.invoice &&
+    !doc.data.ref &&
+    party(doc)?.kind === 'customer'
+  const wholeUdharPurchases =
+    generalUdhar && doc
+      ? (doc.data.udharPurchases ??
+        receivablesAging(
+          rows.filter((row) => row.created_at < doc.created_at),
+          '9999-12-31',
+        ).find((account) => account.id === doc.data.party)?.outstanding ??
+        [])
+      : []
+  const receiptRows = doc
+    ? [
+        ...(generalUdhar
+          ? [
+              ['Payment for', 'Whole Udhar account', '', ''],
+              ...wholeUdharPurchases.flatMap((entry) => {
+                const sale = entry.sale ? byId.get(entry.sale) : undefined
+                return [
+                  [
+                    sale
+                      ? 'Invoice ' + (sale.data.code || '')
+                      : 'Other account balance',
+                    dayLabel(entry.date),
+                    '',
+                    money(entry.amount),
+                  ],
+                  ...(sale?.data.lines || [])
+                    .filter((line) => line.qty > 0)
+                    .map((line) => [
+                      line.name,
+                      line.qty + ' ' + line.unit,
+                      money(line.rate),
+                      money(line.total),
+                    ]),
+                ]
+              }),
+              [
+                'Udhar payment date',
+                dayLabel(doc.data.date || shopDay()),
+                '',
+                '',
+              ],
+              [
+                'Udhar balance before payment',
+                '',
+                '',
+                doc.data.previousBalance === undefined
+                  ? 'N/A'
+                  : money(doc.data.previousBalance),
+              ],
+            ]
+          : []),
+        ...(linkedSale
+          ? [
+              ['Payment for Udhar invoice', linkedSale.data.code, '', ''],
+              [
+                'Purchase date',
+                linkedSale.data.date ? dayLabel(linkedSale.data.date) : 'N/A',
+                '',
+                '',
+              ],
+              [
+                'Udhar payment date',
+                dayLabel(doc.data.date || shopDay()),
+                '',
+                '',
+              ],
+              ...(linkedSale.data.lines || [])
+                .filter((line) => line.qty > 0)
+                .map((line) => [
+                  line.name,
+                  line.qty + ' ' + line.unit,
+                  money(line.rate),
+                  money(line.total),
+                ]),
+            ]
+          : []),
+        ...InvoiceRows(doc, shop?.data.showPrevious !== false),
+        ...(generalUdhar
+          ? [
+              [
+                'Udhar balance remaining',
+                '',
+                '',
+                doc.data.nextBalance === undefined
+                  ? 'N/A'
+                  : money(Math.max(0, doc.data.nextBalance)),
+              ],
+              ...(doc.data.nextBalance !== undefined && doc.data.nextBalance < 0
+                ? [['Account credit', '', '', money(-doc.data.nextBalance)]]
+                : []),
+              ...(doc.data.nextBalance === 0
+                ? [['Payment status', 'Udhar paid in full', '', '']]
+                : []),
+            ]
+          : []),
+        ...(linkedSale && doc.data.invoiceBalanceAfter !== undefined
+          ? [
+              [
+                'Invoice balance after payment',
+                '',
+                '',
+                money(doc.data.invoiceBalanceAfter),
+              ],
+            ]
+          : []),
+      ]
+    : []
+  const printOutput = doc && printing && (
+    <Print
+      shop={shop}
+      meta={
+        <p>
+          {new Date(doc.created_at).toLocaleTimeString('en-PK', {
+            timeZone: 'Asia/Karachi',
+            hour: 'numeric',
+            minute: '2-digit',
+          })}{' '}
+          Operator {doc.created_by.slice(0, 8)}
+        </p>
+      }
+      title={
+        (printing === 'Gate pass' ? 'Delivery slip' : docLabels[doc.kind]) +
+        ' ' +
+        doc.data.code +
+        ' · ' +
+        dayLabel(doc.data.date || shopDay()) +
+        ' · ' +
+        (party(doc)?.data.name || 'Walk-in')
+      }
+      thermal={printing === '80mm'}
+      signature={printing !== '80mm'}
+      head={
+        printing === 'Gate pass'
+          ? ['Item', 'Quantity']
+          : ['Item', 'Quantity', 'Rate', 'Amount']
+      }
+      rows={
+        printing === 'Gate pass'
+          ? [
+              ...(doc.data.lines || [])
+                .filter((l) => l.qty > 0)
+                .map((l) => [l.name, l.qty + ' ' + l.unit]),
+              ['Vehicle', doc.data.vehicle],
+              ['Driver', doc.data.driver],
+              ['Site', doc.data.site],
+            ]
+          : receiptRows
+      }
+    />
+  )
   return (
     <>
-      <Page
-        title={quotes ? 'Quotations' : 'Sales slips'}
-        subtitle={
-          quotes
-            ? 'Prepare estimates and convert them to sales.'
-            : 'Search invoices, purchases, returns and receipts.'
-        }
-        actions={
-          <Button
-            primary
-            onClick={() => nav(quotes ? '/sale?mode=quote' : '/sale')}
-          >
-            <Plus size={16} /> {quotes ? 'New quotation' : 'New sale'}
-          </Button>
-        }
-      />
-      <Panel title={quotes ? 'Quotation register' : 'Document register'}>
-        <div className="toolbar">
-          <input
-            aria-label="Search slips"
-            placeholder="Search product, SR, customer or slip"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-          <select
-            aria-label="Document type"
-            value={type}
-            onChange={(e) => setType(e.target.value)}
-          >
-            <option value="">All documents</option>
-            {Object.entries(docLabels).map(([v, l]) => (
-              <option key={v} value={v}>
-                {l}
-              </option>
-            ))}
-          </select>
-          {!quotes && (
-            <Button
-              onClick={() => {
-                const date = from === today && to === today ? '' : today
-                setFrom(date)
-                setTo(date)
-              }}
-            >
-              {from === today && to === today ? 'All dates' : 'Today'}
-            </Button>
-          )}
-          <DateFilter
-            from={from}
-            to={to}
-            change={(a, b) => {
-              setFrom(a)
-              setTo(b)
-            }}
-          />
-        </div>
-        <GridTable
-          head={[
-            'Reference',
-            'Document',
-            'Customer / supplier',
-            'Products',
-            'Date',
-            'Total',
-            'Status',
-          ]}
-          body={found.slice(0, 500).map((r) => {
-            const d = r.data,
-              status =
-                d.status === 'Voided' || d.status === 'Converted'
-                  ? d.status
-                  : r.kind === 'sale' || r.kind === 'purchase'
-                    ? (d.total || 0) <= (d.paid || 0)
-                      ? 'Paid'
-                      : d.paid
-                        ? 'Partial'
-                        : 'Credit'
-                    : d.status || 'Recorded'
-            return [
-              <button
-                className="text-button"
-                onClick={() => setParams({ document: r.id })}
+      {!preview && (
+        <>
+          <Page
+            title={quotes ? 'Quotations' : 'Sales slips'}
+            subtitle={
+              quotes
+                ? 'Prepare estimates and convert them to sales.'
+                : 'Search invoices, purchases, returns and receipts.'
+            }
+            actions={
+              <Button
+                primary
+                onClick={() => nav(quotes ? '/sale?mode=quote' : '/sale')}
               >
-                <FileText size={16} />
-                {d.code}
-              </button>,
-              docLabels[r.kind],
-              party(r)?.data.name || 'Walk-in',
-              (d.lines || [])
-                .filter((line) => line.qty > 0)
-                .map((line) => line.name)
-                .join(', ') || '?',
-              weekdayLabel(d.date || shopDay()) +
-                ' ' +
-                dayLabel(d.date || shopDay()),
-              money(d.total ?? d.amount),
-              <Badge
-                tone={
-                  status === 'Paid'
-                    ? 'success'
-                    : status === 'Partial'
-                      ? 'warning'
-                      : status === 'Voided'
-                        ? 'danger'
-                        : 'info'
-                }
+                <Plus size={16} /> {quotes ? 'New quotation' : 'New sale'}
+              </Button>
+            }
+          />
+          <Panel title={quotes ? 'Quotation register' : 'Document register'}>
+            <div className="toolbar">
+              <input
+                aria-label="Search slips"
+                placeholder="Search product, SR, customer or slip"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+              <select
+                aria-label="Document type"
+                value={type}
+                onChange={(e) => setType(e.target.value)}
               >
-                {status}
-              </Badge>,
-            ]
-          })}
-        />
-      </Panel>
+                <option value="">All documents</option>
+                {Object.entries(docLabels).map(([v, l]) => (
+                  <option key={v} value={v}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+              {!quotes && (
+                <Button
+                  onClick={() => {
+                    const date = from === today && to === today ? '' : today
+                    setFrom(date)
+                    setTo(date)
+                  }}
+                >
+                  {from === today && to === today ? 'All dates' : 'Today'}
+                </Button>
+              )}
+              <DateFilter
+                from={from}
+                to={to}
+                change={(a, b) => {
+                  setFrom(a)
+                  setTo(b)
+                }}
+              />
+            </div>
+            <GridTable
+              head={[
+                'Reference',
+                'Document',
+                'Customer / supplier',
+                'Products',
+                'Date',
+                'Total',
+                'Status',
+              ]}
+              body={found.slice(0, 500).map((r) => {
+                const d = r.data,
+                  status =
+                    d.status === 'Voided' || d.status === 'Converted'
+                      ? d.status
+                      : r.kind === 'sale' || r.kind === 'purchase'
+                        ? (d.total || 0) <= (d.paid || 0)
+                          ? 'Paid'
+                          : d.paid
+                            ? 'Partial'
+                            : 'Credit'
+                        : d.status || 'Recorded'
+                return [
+                  <button
+                    className="text-button"
+                    onClick={() => setParams({ document: r.id })}
+                  >
+                    <FileText size={16} />
+                    {d.code}
+                  </button>,
+                  docLabels[r.kind],
+                  party(r)?.data.name || 'Walk-in',
+                  (d.lines || [])
+                    .filter((line) => line.qty > 0)
+                    .map((line) => line.name)
+                    .join(', ') || 'N/A',
+                  weekdayLabel(d.date || shopDay()) +
+                    ' ' +
+                    dayLabel(d.date || shopDay()),
+                  money(d.total ?? d.amount),
+                  <Badge
+                    tone={
+                      status === 'Paid'
+                        ? 'success'
+                        : status === 'Partial'
+                          ? 'warning'
+                          : status === 'Voided'
+                            ? 'danger'
+                            : 'info'
+                    }
+                  >
+                    {status}
+                  </Badge>,
+                ]
+              })}
+            />
+          </Panel>
+        </>
+      )}
       {doc && !reversing && (
-        <WorkflowPage
+        <Frame
           title={
             (docLabels[doc.kind] || 'Document') + ' ' + (doc.data.code || '')
           }
@@ -259,7 +432,7 @@ export function Documents({
           </p>
           <GridTable
             head={['Item', 'Quantity', 'Rate', 'Amount']}
-            body={InvoiceRows(doc, shop?.data.showPrevious !== false)}
+            body={receiptRows}
           />
           {doc.data.creditBank && (
             <p>
@@ -271,12 +444,6 @@ export function Documents({
             <p>
               Bank account{' '}
               {rows.find((row) => row.id === doc.data.bank)?.data.name}
-            </p>
-          )}
-          {doc.data.invoice && (
-            <p>
-              Udhar invoice{' '}
-              {rows.find((row) => row.id === doc.data.invoice)?.data.code}
             </p>
           )}
           {doc.data.reason && <p>{doc.data.reason}</p>}
@@ -342,10 +509,10 @@ export function Documents({
                 </Button>
               )}
           </div>
-        </WorkflowPage>
+        </Frame>
       )}
       {doc && reversing && (
-        <WorkflowPage
+        <Frame
           title={reversing === 'void' ? 'Void document' : 'Return materials'}
           close={() => setReversing('')}
         >
@@ -386,51 +553,34 @@ export function Documents({
               {reversing === 'void' ? 'Void and reverse' : 'Save return'}
             </button>
           </form>
-        </WorkflowPage>
+        </Frame>
       )}
-      {doc && printing && (
-        <Print
-          shop={shop}
-          meta={
-            <p>
-              {new Date(doc.created_at).toLocaleTimeString('en-PK', {
-                timeZone: 'Asia/Karachi',
-                hour: 'numeric',
-                minute: '2-digit',
-              })}{' '}
-              ? Operator {doc.created_by.slice(0, 8)}
-            </p>
-          }
-          title={
-            (printing === 'Gate pass' ? 'Delivery slip' : docLabels[doc.kind]) +
-            ' ' +
-            doc.data.code +
-            ' · ' +
-            dayLabel(doc.data.date || shopDay()) +
-            ' · ' +
-            (party(doc)?.data.name || 'Walk-in')
-          }
-          thermal={printing === '80mm'}
-          signature={printing !== '80mm'}
-          head={
-            printing === 'Gate pass'
-              ? ['Item', 'Quantity']
-              : ['Item', 'Quantity', 'Rate', 'Amount']
-          }
-          rows={
-            printing === 'Gate pass'
-              ? [
-                  ...(doc.data.lines || [])
-                    .filter((l) => l.qty > 0)
-                    .map((l) => [l.name, l.qty + ' ' + l.unit]),
-                  ['Vehicle', doc.data.vehicle],
-                  ['Driver', doc.data.driver],
-                  ['Site', doc.data.site],
-                ]
-              : InvoiceRows(doc, shop?.data.showPrevious !== false)
-          }
-        />
-      )}
+      {preview && printOutput
+        ? createPortal(
+            <div className="khata-slip-print">{printOutput}</div>,
+            document.querySelector('.content')!,
+          )
+        : printOutput}
     </>
+  )
+}
+
+function SlipPanel({
+  title,
+  close,
+  children,
+}: {
+  title: string
+  close: () => void
+  children: ReactNode
+}) {
+  return (
+    <section aria-label="Slip details" className="khata-slip">
+      <header>
+        <h2>{title}</h2>
+        <Button onClick={close}>Close</Button>
+      </header>
+      {children}
+    </section>
   )
 }

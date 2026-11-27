@@ -1,23 +1,8 @@
 import { useMemo, useState } from 'react'
-import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Button, Empty, Panel, SearchInput, share } from '../../components/ui'
-import {
-  active,
-  dayLabel,
-  matches,
-  money,
-  shopDay,
-  type Row,
-} from '../../lib/db'
-import { shift } from './dates'
-
-const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
-
-function mondayOf(day: string) {
-  const weekday = new Date(day + 'T12:00:00Z').getUTCDay()
-  return shift(day, -((weekday + 6) % 7))
-}
+import { active, dayLabel, matches, money, type Row } from '../../lib/db'
+import { WeekFilter } from './WeekFilter'
 
 export function CustomerDues({
   rows,
@@ -26,12 +11,8 @@ export function CustomerDues({
   rows: Row[]
   customers: Row[]
 }) {
-  const today = shopDay()
-  const currentMonday = mondayOf(today)
-  const [week, setWeek] = useState(currentMonday)
   const [selected, setSelected] = useState('')
   const [query, setQuery] = useState('')
-  const sunday = shift(week, 6)
   const dueCustomers = useMemo(() => {
     const balances = new Map<string, number>()
     for (const entry of active(rows, 'ledger')) {
@@ -56,15 +37,6 @@ export function CustomerDues({
       .slice(0, 5)
   }, [rows, customers, selected, query])
 
-  function changeWeek(offset: number) {
-    setWeek((current) => shift(current, offset * 7))
-  }
-
-  function selectDate(day: string) {
-    setSelected(day)
-    if (day) setWeek(mondayOf(day))
-  }
-
   return (
     <Panel title="Top customers by amount due">
       <div className="toolbar">
@@ -74,62 +46,7 @@ export function CustomerDues({
           onChange={setQuery}
         />
       </div>
-      <div className="due-filters">
-        <button
-          type="button"
-          aria-pressed={!selected}
-          onClick={() => setSelected('')}
-        >
-          All
-        </button>
-        <label>
-          Custom date
-          <input
-            type="date"
-            value={selected}
-            onChange={(e) => selectDate(e.target.value)}
-          />
-        </label>
-      </div>
-      <div className="due-week">
-        <button
-          type="button"
-          className="icon"
-          aria-label="Previous week"
-          onClick={() => changeWeek(-1)}
-        >
-          <ChevronLeft size={17} />
-        </button>
-        <strong aria-live="polite">
-          {dayLabel(week)} to {dayLabel(sunday)}
-        </strong>
-        <button
-          type="button"
-          className="icon"
-          aria-label="Next week"
-          disabled={week >= currentMonday}
-          onClick={() => changeWeek(1)}
-        >
-          <ChevronRight size={17} />
-        </button>
-      </div>
-      <div className="due-days" role="group" aria-label="Day of week">
-        {weekdays.map((label, index) => {
-          const day = shift(week, index)
-          return (
-            <button
-              type="button"
-              key={day}
-              aria-label={label + ' ' + dayLabel(day)}
-              aria-pressed={day === selected}
-              onClick={() => setSelected(day)}
-            >
-              <span>{label}</span>
-              <small>{dayLabel(day).slice(0, 5)}</small>
-            </button>
-          )
-        })}
-      </div>
+      <WeekFilter selected={selected} setSelected={setSelected} />
       <p className="due-date" aria-live="polite">
         {selected
           ? 'Net amount due on ' + dayLabel(selected)

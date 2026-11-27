@@ -39,6 +39,8 @@ import {
   commit,
   availableMethods,
   postDocument,
+  hasUdharDetails,
+  validCustomerPhone,
   type Session,
 } from './transactions'
 type Mode = 'sale' | 'quotation' | 'purchase'
@@ -216,8 +218,14 @@ export function Checkout({
       setSecondBank('')
     }
   }, [canSplit, split])
+  const needsUdharDetails =
+    mode === 'sale' && outstanding > 0 && !hasUdharDetails(selected?.data)
   const save = async (kind: Mode | 'held', print = false, accepted = false) => {
     if (saving.current) return
+    if (kind === 'sale' && needsUdharDetails) {
+      setNewCustomer(true)
+      return
+    }
     saving.current = true
     setBusy(true)
     try {
@@ -784,6 +792,11 @@ export function Checkout({
               </div>
             </>
           )}
+          {needsUdharDetails && (
+            <p role="status">
+              Udhar requires a customer name and phone number.
+            </p>
+          )}
           <footer className="actions">
             {mode === 'sale' && (
               <button disabled={busy} onClick={() => void save('held')}>
@@ -805,7 +818,11 @@ export function Checkout({
       </div>
       {newCustomer && (
         <WorkflowPage
-          title="Quick add customer"
+          title={
+            needsUdharDetails
+              ? 'Customer details required for Udhar'
+              : 'Quick add customer'
+          }
           close={() => setNewCustomer(false)}
         >
           <form
@@ -814,34 +831,60 @@ export function Checkout({
               const form = new FormData(e.currentTarget),
                 name = String(form.get('name') || '').trim(),
                 phone = String(form.get('phone') || '').trim()
-              if (!name) return
+              if (!name || (needsUdharDetails && !validCustomerPhone(phone))) {
+                toast.error('Enter a customer name and valid phone number.')
+                return
+              }
               try {
-                const id = crypto.randomUUID()
+                const existing = needsUdharDetails ? selected : undefined
+                const id = existing?.id || crypto.randomUUID()
                 await commit(session, () => ({
                   changes: [
                     {
                       id,
                       kind: 'customer',
-                      data: { name, phone, partyType: 'Regular' },
+                      data: {
+                        ...existing?.data,
+                        name,
+                        phone,
+                        partyType: existing?.data.partyType || 'Regular',
+                      },
                     },
                   ],
                   result: id,
                 }))
-                selectParty(id)
+                if (!existing) selectParty(id)
                 setNewCustomer(false)
-                toast.success('Customer added')
+                toast.success(existing ? 'Customer updated' : 'Customer added')
               } catch (e) {
                 toast.error((e as Error).message)
               }
             }}
           >
             <Field label="Name">
-              <input name="name" required />
+              <input
+                name="name"
+                required
+                defaultValue={
+                  needsUdharDetails ? selected?.data.name : undefined
+                }
+              />
             </Field>
             <Field label="Phone">
-              <input name="phone" type="tel" />
+              <input
+                name="phone"
+                type="tel"
+                required={needsUdharDetails}
+                defaultValue={
+                  needsUdharDetails ? selected?.data.phone : undefined
+                }
+              />
             </Field>
-            <button className="primary">Add customer</button>
+            <button className="primary">
+              {needsUdharDetails && selected
+                ? 'Save customer details'
+                : 'Add customer'}
+            </button>
           </form>
         </WorkflowPage>
       )}

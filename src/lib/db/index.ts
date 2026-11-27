@@ -56,6 +56,8 @@ export interface Data {
   bank?: string
   creditBank?: string
   invoice?: string
+  invoiceBalanceAfter?: number
+  udharPurchases?: { sale?: string; date: string; amount: number }[]
   status?: string
   date?: string
   product?: string

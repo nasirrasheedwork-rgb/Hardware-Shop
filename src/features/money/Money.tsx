@@ -1,3 +1,5 @@
+import { Documents } from '../sales/Documents'
+import { WeekFilter } from '../reports/WeekFilter'
 import {
   banks,
   checkBank,
@@ -90,12 +92,53 @@ export function Parties({
     [from, setFrom] = useState(''),
     [to, setTo] = useState(''),
     [view, setView] = useState('Ledger'),
+    [agingDate, setAgingDate] = useState(''),
     [accountQuery, setAccountQuery] = useState(''),
     [printing, setPrinting] = useState(false)
   const all = active(rows, khata ? tab : kind),
     party = all.find((p) => p.id === params.get('party')),
     editing = all.find((p) => p.id === editor)
-  const aging = khata && tab === 'customer' ? receivablesAging(rows) : []
+  const customerAccount = (khata ? tab : kind) === 'customer'
+  const recordsById = new Map(
+    rows.filter((row) => !row.deleted_at).map((row) => [row.id, row]),
+  )
+  const slip =
+    customerAccount && party
+      ? rows.find(
+          (row) =>
+            row.id === params.get('slip') &&
+            (row.data.customer || row.data.party) === party.id,
+        )
+      : undefined
+  const slipId = slip?.id
+  const selectSlip = (id: string) => {
+    setPrinting(false)
+    setParams((current) => {
+      const next = new URLSearchParams(current)
+      if (id) next.set('slip', id)
+      else next.delete('slip')
+      return next
+    })
+  }
+  const aging =
+    khata && tab === 'customer'
+      ? receivablesAging(rows, shopDay(), agingDate)
+      : []
+  const lastTrade = new Map<string, string>()
+  for (const row of active(
+    rows,
+    (khata ? tab : kind) === 'supplier' ? 'purchase' : 'sale',
+  )) {
+    const account = row.data.customer || row.data.supplier
+    const date = row.data.date
+    if (
+      account &&
+      date &&
+      row.data.status !== 'Voided' &&
+      date > (lastTrade.get(account) || '')
+    )
+      lastTrade.set(account, date)
+  }
   const agingTotals = ageLabels.map((_, i) =>
       aging.reduce((sum, row) => sum + row.totals[i], 0),
     ),
@@ -123,28 +166,101 @@ export function Parties({
     .map((r) => {
       const amount = r.data.amount || 0
       running += amount
-      return [
+      const source = recordsById.get(r.data.ref || '')
+      const payment =
+        source?.kind === 'cheque_event'
+          ? recordsById.get(source.data.ref || '')
+          : source
+      const target =
+        payment?.kind === 'payment' && payment.data.ref
+          ? recordsById.get(payment.data.ref)
+          : payment
+      const document =
+        target &&
+        ['sale', 'return', 'payment'].includes(target.kind) &&
+        (target.data.customer || target.data.party) === party?.id
+          ? target
+          : undefined
+      const lines = source?.data.lines?.filter((line) => line.qty > 0) || []
+      const productText = (line: (typeof lines)[number]) =>
+        [
+          line.name + (line.sr ? ' (' + line.sr + ')' : ''),
+          line.qty + ' ' + line.unit + ' x ' + money(line.rate),
+          ...(line.discount ? ['Discount ' + money(line.discount)] : []),
+          'Total ' + money(line.total),
+        ].join(' | ')
+      const cells = [
         dayLabel(r.data.date || shopDay()),
         r.data.note,
-        rows.find((x) => x.id === r.data.ref)?.data.code ||
+        ...(customerAccount ? [lines.map(productText).join('; ') || ''] : []),
+        (customerAccount && document?.data.code) ||
+          source?.data.code ||
           r.data.ref?.slice(0, 8),
         amount > 0 ? money(amount) : '—',
         amount < 0 ? money(-amount) : '—',
         money(running),
       ]
+      return { cells, document, lines, productText }
     })
   const ledgerHead = [
     'Date',
     'Description',
+    ...(customerAccount ? ['Products'] : []),
     'Reference',
     'Debit',
     'Credit',
     'Running balance',
   ]
+  const balanceRow = (label: string, amount: number) => [
+    '',
+    label,
+    ...(customerAccount ? [''] : []),
+    '',
+    '',
+    '',
+    money(amount),
+  ]
+  const openingRow = balanceRow('Opening balance', opening)
+  const closingRow = balanceRow('Closing balance', running)
   const printRows = [
-    ['', 'Opening balance', '', '', '', money(opening)],
-    ...statement,
-    ['', 'Closing balance', '', '', '', money(running)],
+    openingRow,
+    ...statement.map((row) => row.cells),
+    closingRow,
+  ]
+  const ledgerBody = [
+    openingRow,
+    ...statement
+      .filter((row) => matches(accountQuery, ...row.cells.map(String)))
+      .map(({ cells, document, lines, productText }) => {
+        if (!customerAccount) return cells
+        const [date, description, , reference, ...amounts] = cells
+        return [
+          date,
+          description,
+          lines.length ? (
+            <ul className="khata-ledger-products">
+              {lines.map((line, index) => (
+                <li key={index}>{productText(line)}</li>
+              ))}
+            </ul>
+          ) : (
+            ''
+          ),
+          document ? (
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => selectSlip(document.id)}
+            >
+              {reference}
+            </button>
+          ) : (
+            reference
+          ),
+          ...amounts,
+        ]
+      }),
+    closingRow,
   ]
   const payments = active(rows, 'payment').filter(
     (r) => r.data.party === party?.id,
@@ -280,7 +396,14 @@ export function Parties({
           />
         </div>
         <GridTable
-          head={['Name', 'Phone', 'Type', 'Balance', 'Actions']}
+          head={[
+            'Name',
+            'Phone',
+            'Type',
+            'Last purchase',
+            'Balance',
+            'Actions',
+          ]}
           body={filtered.slice(0, 500).map((p) => [
             <button className="text-button person" onClick={() => choose(p.id)}>
               <span className="avatar">
@@ -292,6 +415,7 @@ export function Parties({
             p.data.partyType ||
               p.data.brand ||
               ((khata ? tab : kind) === 'supplier' ? 'Supplier' : 'Regular'),
+            lastTrade.has(p.id) ? dayLabel(lastTrade.get(p.id)!) : '—',
             <strong className={balance(rows, p.id) > 0 ? 'danger-text' : ''}>
               {money(balance(rows, p.id))}
             </strong>,
@@ -318,6 +442,12 @@ export function Parties({
           title="Receivables aging"
           action={agingSum > 0 && <Badge tone="info">{money(agingSum)}</Badge>}
         >
+          <WeekFilter selected={agingDate} setSelected={setAgingDate} />
+          <p className="due-date">
+            {agingDate
+              ? 'Unpaid purchases from ' + dayLabel(agingDate)
+              : 'Outstanding balances across all dates'}
+          </p>
           {aging.length ? (
             <>
               <div
@@ -329,7 +459,7 @@ export function Parties({
                     n > 0 && (
                       <span
                         key={i}
-                        title={ageLabels[i] + ' ? ' + money(n)}
+                        title={ageLabels[i] + ' ' + money(n)}
                         style={{
                           width: (n / agingSum) * 100 + '%',
                           background: [
@@ -344,18 +474,28 @@ export function Parties({
                 )}
               </div>
               <GridTable
-                head={['Customer', ...ageLabels, 'Total']}
+                head={[
+                  'Customer',
+                  'Unpaid purchase dates',
+                  ...ageLabels,
+                  'Total',
+                ]}
                 body={aging.map((r) => [
                   <button className="text-button" onClick={() => choose(r.id)}>
                     {r.name}
                   </button>,
-                  ...r.totals.map((n) => (n ? money(n) : '?')),
+                  r.purchaseDates.map(dayLabel).join(', ') || '—',
+                  ...r.totals.map((n) => (n ? money(n) : '—')),
                   <strong>{money(r.total)}</strong>,
                 ])}
               />
             </>
           ) : (
-            <p>There are no open receivables to age.</p>
+            <p>
+              {agingDate
+                ? 'No unpaid purchases from this date.'
+                : 'There are no open receivables to age.'}
+            </p>
           )}
         </Panel>
       )}
@@ -364,159 +504,182 @@ export function Parties({
           title={party.data.name || 'Account'}
           close={() => choose('')}
         >
-          <p>
-            {[party.data.partyType, party.data.phone, party.data.address]
-              .filter(Boolean)
-              .join(' · ')}
-          </p>
-          {!!party.data.limit && (
-            <p>
-              Credit limit {money(party.data.limit)}{' '}
-              <progress
-                max={party.data.limit}
-                value={Math.max(0, balance(rows, party.id))}
-              />
-            </p>
-          )}
-          <div className="metrics four">
-            <div>
-              <BookOpen />
-              <span>Total purchases</span>
-              <strong>
-                {money(invoices.reduce((n, r) => n + (r.data.total || 0), 0))}
-              </strong>
-            </div>
-            <div>
-              <Wallet />
-              <span>Total paid</span>
-              <strong>
-                {money(payments.reduce((n, r) => n + (r.data.amount || 0), 0))}
-              </strong>
-            </div>
-            <div>
-              <Landmark />
-              <span>Balance due</span>
-              <strong className="danger-text">
-                {money(balance(rows, party.id))}
-              </strong>
-            </div>
-            <div>
-              <Banknote />
-              <span>Last payment</span>
-              <strong>
-                {payments.length
-                  ? dayLabel(
-                      payments
-                        .map((p) => p.data.date || '')
-                        .sort()
-                        .at(-1) || '',
-                    )
-                  : '—'}
-              </strong>
-            </div>
-          </div>
-          <div className="actions">
-            <Button primary onClick={() => setPay(true)}>
-              Record payment
-            </Button>
-            {session.owner && (
-              <Button onClick={() => setEditor(party.id)}>Edit contact</Button>
-            )}
-            {party.data.phone && (
-              <>
-                <Button onClick={() => reminder(party)}>
-                  WhatsApp reminder
-                </Button>
-                <Button onClick={() => reminder(party, true)}>
-                  Urdu reminder
-                </Button>
-              </>
-            )}
-          </div>
-          <SearchInput
-            label="Search account records"
-            value={accountQuery}
-            onChange={setAccountQuery}
-          />
-          <div className="chips">
-            {['Ledger', 'Invoices', 'Payments'].map((t) => (
-              <button
-                key={t}
-                className={view === t ? 'selected' : ''}
-                onClick={() => setView(t)}
-              >
-                {t}
-              </button>
-            ))}
-          </div>
-          {view === 'Ledger' ? (
-            <>
-              <div className="toolbar">
-                <DateFilter
-                  from={from}
-                  to={to}
-                  change={(a, b) => {
-                    setFrom(a)
-                    setTo(b)
-                  }}
-                />
-                <Button
-                  onClick={() => {
-                    setPrinting(true)
-                    setTimeout(() => window.print(), 130)
-                  }}
-                >
-                  Print statement / PDF
-                </Button>
-                <Button
-                  onClick={() =>
-                    share(
-                      party.data.phone,
-                      party.data.name +
-                        '\n' +
-                        printRows
-                          .map((r) => r.filter(Boolean).join(' · '))
-                          .join('\n'),
-                    )
-                  }
-                >
-                  Share statement
-                </Button>
+          <div
+            className={
+              slipId ? 'khata-account-layout with-slip' : 'khata-account-layout'
+            }
+          >
+            <div className="khata-account-record">
+              <p>
+                {[party.data.partyType, party.data.phone, party.data.address]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+              {!!party.data.limit && (
+                <p>
+                  Credit limit {money(party.data.limit)}{' '}
+                  <progress
+                    max={party.data.limit}
+                    value={Math.max(0, balance(rows, party.id))}
+                  />
+                </p>
+              )}
+              <div className="metrics four">
+                <div>
+                  <BookOpen />
+                  <span>Total purchases</span>
+                  <strong>
+                    {money(
+                      invoices.reduce((n, r) => n + (r.data.total || 0), 0),
+                    )}
+                  </strong>
+                </div>
+                <div>
+                  <Wallet />
+                  <span>Total paid</span>
+                  <strong>
+                    {money(
+                      payments.reduce((n, r) => n + (r.data.amount || 0), 0),
+                    )}
+                  </strong>
+                </div>
+                <div>
+                  <Landmark />
+                  <span>Balance due</span>
+                  <strong className="danger-text">
+                    {money(balance(rows, party.id))}
+                  </strong>
+                </div>
+                <div>
+                  <Banknote />
+                  <span>Last payment</span>
+                  <strong>
+                    {payments.length
+                      ? dayLabel(
+                          payments
+                            .map((p) => p.data.date || '')
+                            .sort()
+                            .at(-1) || '',
+                        )
+                      : '—'}
+                  </strong>
+                </div>
               </div>
-              <GridTable
-                head={ledgerHead}
-                body={printRows.filter((line) =>
-                  matches(accountQuery, ...line.map(String)),
+              <div className="actions">
+                <Button primary onClick={() => setPay(true)}>
+                  Record payment
+                </Button>
+                {session.owner && (
+                  <Button onClick={() => setEditor(party.id)}>
+                    Edit contact
+                  </Button>
                 )}
+                {party.data.phone && (
+                  <>
+                    <Button onClick={() => reminder(party)}>
+                      WhatsApp reminder
+                    </Button>
+                    <Button onClick={() => reminder(party, true)}>
+                      Urdu reminder
+                    </Button>
+                  </>
+                )}
+              </div>
+              <SearchInput
+                label="Search account records"
+                value={accountQuery}
+                onChange={setAccountQuery}
               />
-            </>
-          ) : (
-            <GridTable
-              head={['Date', 'Reference', 'Amount']}
-              body={(view === 'Invoices' ? invoices : payments)
-                .filter((r) =>
-                  matches(
-                    accountQuery,
-                    r.data.code,
-                    r.data.date,
-                    r.data.method,
-                    r.data.note,
-                  ),
-                )
-                .map((r) => [
-                  dayLabel(r.data.date || shopDay()),
+              <div className="chips">
+                {['Ledger', 'Invoices', 'Payments'].map((t) => (
                   <button
-                    className="text-button"
-                    onClick={() =>
-                      nav('/slips?document=' + (r.data.ref || r.id))
-                    }
+                    key={t}
+                    className={view === t ? 'selected' : ''}
+                    onClick={() => setView(t)}
                   >
-                    {r.data.code || r.data.method}
-                  </button>,
-                  money(r.data.total ?? r.data.amount),
-                ])}
-            />
-          )}
+                    {t}
+                  </button>
+                ))}
+              </div>
+              {view === 'Ledger' ? (
+                <>
+                  <div className="toolbar">
+                    <DateFilter
+                      from={from}
+                      to={to}
+                      change={(a, b) => {
+                        setFrom(a)
+                        setTo(b)
+                      }}
+                    />
+                    <Button
+                      onClick={() => {
+                        setPrinting(true)
+                        setTimeout(() => window.print(), 130)
+                      }}
+                    >
+                      Print statement / PDF
+                    </Button>
+                    <Button
+                      onClick={() =>
+                        share(
+                          party.data.phone,
+                          party.data.name +
+                            '\n' +
+                            printRows
+                              .map((r) => r.filter(Boolean).join(' · '))
+                              .join('\n'),
+                        )
+                      }
+                    >
+                      Share statement
+                    </Button>
+                  </div>
+                  <GridTable head={ledgerHead} body={ledgerBody} />
+                </>
+              ) : (
+                <GridTable
+                  head={['Date', 'Reference', 'Amount']}
+                  body={(view === 'Invoices' ? invoices : payments)
+                    .filter((r) =>
+                      matches(
+                        accountQuery,
+                        r.data.code,
+                        r.data.date,
+                        r.data.method,
+                        r.data.note,
+                      ),
+                    )
+                    .map((r) => [
+                      dayLabel(r.data.date || shopDay()),
+                      <button
+                        className="text-button"
+                        onClick={() => {
+                          const id = r.data.ref || r.id
+                          if (customerAccount) selectSlip(id)
+                          else nav('/slips?document=' + id)
+                        }}
+                      >
+                        {r.data.code || r.data.method}
+                      </button>,
+                      money(r.data.total ?? r.data.amount),
+                    ])}
+                />
+              )}
+            </div>
+            {slipId && (
+              <Documents
+                key={slipId}
+                rows={rows}
+                session={session}
+                preview={{
+                  id: slipId,
+                  close: () => selectSlip(''),
+                  select: selectSlip,
+                }}
+              />
+            )}
+          </div>
         </WorkflowPage>
       )}
       {editor !== null && (
@@ -590,15 +753,20 @@ export function Parties({
       {pay && (
         <WorkflowPage title="Record payment" close={() => setPay(false)}>
           <PaymentForm
+            key={party?.id || 'choose-account'}
             rows={all}
             records={rows}
             paymentMethods={availableMethods(rows)}
             party={party?.id}
             initialInvoice={params.get('invoice') || undefined}
             session={session}
-            onSave={(id) => {
+            onSave={(id, account) => {
               setPay(false)
-              nav('/slips?document=' + id)
+              if (customerAccount) {
+                setPrinting(false)
+                setView('Payments')
+                setParams({ party: account, slip: id })
+              } else nav('/slips?document=' + id)
             }}
           />
         </WorkflowPage>
@@ -628,7 +796,7 @@ function PaymentForm({
   records: Row[]
   party?: string
   session: Session
-  onSave: (id: string) => void
+  onSave: (id: string, account: string) => void
   paymentMethods: string[]
   initialInvoice?: string
 }) {
@@ -641,21 +809,26 @@ function PaymentForm({
   const invoice = invoices.find(
     (row) => row.id === (invoiceChoice ?? invoices[0]?.id),
   )
-  const method = invoice ? 'Bank' : methodChoice
+  const method = invoice?.data.creditBank ? 'Bank' : methodChoice
   const accounts = banks(records)
   const assigned = accounts.find(
     (account) => account.id === invoice?.data.creditBank,
   )
+  const account = rows.find((row) => row.id === accountId)
+  const due =
+    account?.kind === 'customer'
+      ? Math.max(0, balance(records, accountId))
+      : undefined
   const maximum = invoice
-    ? Math.min(invoiceDue(records, invoice), balance(records, accountId))
-    : undefined
+    ? Math.min(invoiceDue(records, invoice), due ?? 0)
+    : due
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     setSaving(true)
     const f = new FormData(e.currentTarget)
     try {
       const id = await postPayment(session, {
-        party: value(f, 'party'),
+        party: accountId,
         amount: paisa(f.get('amount')),
         method,
         bank: assigned?.id || value(f, 'bank') || undefined,
@@ -666,7 +839,7 @@ function PaymentForm({
         due: value(f, 'due'),
       })
       toast.success('Payment recorded')
-      onSave(id)
+      onSave(id, accountId)
     } catch (e) {
       toast.error((e as Error).message)
     } finally {
@@ -676,28 +849,42 @@ function PaymentForm({
   return (
     <form onSubmit={save}>
       <div className="form-grid">
-        <Field label="Account">
-          <select
-            name="party"
-            aria-label="Account"
-            required
-            value={accountId}
-            onChange={(event) => {
-              setAccountId(event.target.value)
-              setInvoice(undefined)
-              setAmount('')
-            }}
-          >
-            <option value="">Choose an account</option>
-            {rows
-              .filter((p) => !p.data.inactive)
-              .map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.data.name}
-                </option>
-              ))}
-          </select>
-        </Field>
+        {party ? (
+          <div>
+            <small>
+              {account?.kind === 'customer' ? 'Customer' : 'Supplier'}
+            </small>
+            <strong>{account?.data.name}</strong>
+          </div>
+        ) : (
+          <Field label="Account">
+            <select
+              name="party"
+              aria-label="Account"
+              required
+              value={accountId}
+              onChange={(event) => {
+                setAccountId(event.target.value)
+                setInvoice(undefined)
+                setAmount('')
+              }}
+            >
+              <option value="">Choose an account</option>
+              {rows
+                .filter((p) => !p.data.inactive)
+                .map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.data.name}
+                  </option>
+                ))}
+            </select>
+          </Field>
+        )}
+        {due !== undefined && (
+          <p>
+            Balance due <strong>{money(due)}</strong>
+          </p>
+        )}
         {!!invoices.length && (
           <Field label="Udhar invoice">
             <select
@@ -708,10 +895,12 @@ function PaymentForm({
                 setAmount('')
               }}
             >
-              <option value="">General account payment</option>
+              <option value="">General (whole Udhar account)</option>
               {invoices.map((row) => (
                 <option key={row.id} value={row.id}>
-                  {row.data.code} ? {money(invoiceDue(records, row))}
+                  {row.data.code} / {dayLabel(row.data.date || shopDay())} /{' '}
+                  {row.data.lines?.map((line) => line.name).join(', ')} /{' '}
+                  {money(invoiceDue(records, row))}
                 </option>
               ))}
             </select>
@@ -743,10 +932,10 @@ function PaymentForm({
           <select
             aria-label="Method"
             value={method}
-            disabled={!!invoice}
+            disabled={!!invoice?.data.creditBank}
             onChange={(e) => setMethod(e.target.value)}
           >
-            {(invoice ? ['Bank'] : paymentMethods)
+            {(invoice?.data.creditBank ? ['Bank'] : paymentMethods)
               .filter((m) => m !== 'Credit')
               .map((m) => (
                 <option key={m}>{m}</option>
@@ -786,7 +975,7 @@ function PaymentForm({
           <input name="note" />
         </Field>
       </div>
-      <button className="primary" disabled={saving}>
+      <button className="primary" disabled={saving || maximum === 0}>
         Save payment
       </button>
     </form>

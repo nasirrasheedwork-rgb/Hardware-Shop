@@ -1750,3 +1750,66 @@ dialog .metrics {
     display: none !important;
   }
 }
+
+.khata-account-layout.with-slip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(300px, 42%);
+  gap: 20px;
+  align-items: start;
+}
+.khata-account-record {
+  min-width: 0;
+}
+.khata-slip {
+  min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px;
+  position: sticky;
+  top: 74px;
+  max-height: calc(100dvh - 90px);
+  overflow: auto;
+}
+.khata-slip > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.khata-slip > p,
+.khata-slip > .scroll-table,
+.khata-account-record > .actions,
+.khata-account-record > .list-search {
+  margin-block: 10px;
+}
+@media (max-width: 900px) {
+  .khata-account-layout.with-slip {
+    display: flex;
+    flex-direction: column-reverse;
+  }
+  .khata-account-record,
+  .khata-slip {
+    width: 100%;
+  }
+  .khata-slip {
+    position: static;
+    max-height: none;
+  }
+}
+@media print {
+  .content:has(.khata-slip-print) > :not(.khata-slip-print) {
+    display: none !important;
+  }
+}
+
+.khata-ledger-products {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  white-space: normal;
+  min-width: 185px;
+}
+.khata-ledger-products li + li {
+  margin-top: 6px;
+}

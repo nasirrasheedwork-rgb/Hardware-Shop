@@ -20,16 +20,32 @@ test('checkout caps split payments and later Udhar collection credits the assign
   const material = page.getByPlaceholder('Search by name or SR…')
   await material.fill('White Chips')
   await material.press('Enter')
-  await page.getByRole('button', { name: 'Quick add customer' }).click()
+  await page
+    .getByRole('button', { name: 'Credit (Udhar)', exact: true })
+    .click()
+  await page.keyboard.press('F8')
+  await expect(
+    page.getByRole('heading', { name: 'Customer details required for Udhar' }),
+  ).toBeVisible()
+  await expect(page).toHaveURL((url) => url.pathname === '/sale')
+  await expect(
+    page.locator('.workflow-page:visible').getByLabel('Phone', { exact: true }),
+  ).toHaveAttribute('required', '')
+
   await page
     .locator('.workflow-page:visible')
     .getByLabel('Name', { exact: true })
     .fill('Bank Test Customer')
   await page
     .locator('.workflow-page:visible')
+    .getByLabel('Phone', { exact: true })
+    .fill('03000000000')
+  await page
+    .locator('.workflow-page:visible')
     .getByRole('button', { name: 'Add customer', exact: true })
     .click()
   await expect(page.getByText('Customer added', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Cash', exact: true }).click()
   const first = page.getByLabel('Amount received')
   await first.fill('99999')
   await expect(first).toHaveValue('85')
@@ -74,9 +90,15 @@ test('checkout caps split payments and later Udhar collection credits the assign
   await payment.getByLabel('Amount (Rs)').fill('100')
   await expect(payment.getByLabel('Amount (Rs)')).toHaveValue('35')
   await payment.getByRole('button', { name: 'Save payment' }).click()
-  await expect(page.locator('.workflow-page:visible')).toContainText(
-    'Bank account Meezan Shop',
-  )
+  const receipt = page.getByRole('region', { name: 'Slip details' })
+  await expect(receipt).toContainText('Bank account Meezan Shop')
+  for (const text of [
+    'White Chips',
+    'Purchase date',
+    'Udhar payment date',
+    'Invoice balance after payment',
+  ])
+    await expect(receipt).toContainText(text)
   await page.getByRole('button', { name: 'Back', exact: true }).click()
 
   await page
