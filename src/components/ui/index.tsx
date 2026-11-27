@@ -134,7 +134,11 @@ export function WorkflowPage({
     if (!screen.current.contains(document.activeElement))
       titleRef.current?.focus({ preventScroll: true })
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && host.lastElementChild === screen.current) {
+      if (
+        event.key === 'Escape' &&
+        !document.querySelector('dialog:modal') &&
+        host.lastElementChild === screen.current
+      ) {
         event.preventDefault()
         goBack.current()
       }

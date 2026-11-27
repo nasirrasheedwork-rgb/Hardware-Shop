@@ -35,6 +35,7 @@ import {
   Field,
   GridTable,
   SidePanel,
+  WorkflowPage,
   SearchInput,
   Page,
   Panel,
@@ -366,8 +367,8 @@ export function Inventory({
           />
         )}
       </Panel>
-      {selected && !adjust && edit === null && (
-        <SidePanel
+      {selected && (
+        <WorkflowPage
           title={selected.data.name || 'Product'}
           close={() => setDetail('')}
         >
@@ -473,7 +474,7 @@ export function Inventory({
                 m.data.qty,
               ])}
           />
-        </SidePanel>
+        </WorkflowPage>
       )}
       {edit !== null && (
         <ProductEditor

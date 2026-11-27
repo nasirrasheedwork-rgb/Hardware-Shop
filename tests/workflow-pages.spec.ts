@@ -9,21 +9,45 @@ for (const path of ['/khata', '/customers']) {
         .getByPlaceholder('Search by name, SR or brand…')
         .fill('Maple Leaf')
       await page.getByRole('button', { name: /Maple Leaf White/ }).click()
-      const product = page.getByRole('dialog', {
+      const product = page.getByRole('region', {
         name: 'Maple Leaf White (Demo)',
       })
-      await expect(product.getByRole('heading', { level: 2 })).toBeVisible()
+      await expect(product.getByRole('heading', { level: 1 })).toBeVisible()
       await expect(page).toHaveURL(/products\?product=/)
       await expect(
-        page.getByText('Product catalog', { exact: true }),
-      ).toBeVisible()
+        page.getByRole('heading', { name: 'Product catalog', exact: true }),
+      ).toHaveCount(0)
       await product
         .getByRole('searchbox', { name: 'Search product records' })
         .fill('opening')
       await expect(
         product.getByRole('cell', { name: 'opening', exact: true }),
       ).toBeVisible()
-      await product.getByRole('button', { name: 'Close', exact: true }).click()
+      await product
+        .getByRole('button', { name: 'Edit product', exact: true })
+        .click()
+      const editor = page.getByRole('dialog', {
+        name: 'Edit product',
+        exact: true,
+      })
+      await expect(editor).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(editor).toHaveCount(0)
+      await expect(product.getByRole('heading', { level: 1 })).toBeVisible()
+      await product
+        .getByRole('button', { name: 'Adjust stock', exact: true })
+        .click()
+      const adjustment = page.getByRole('dialog', {
+        name: 'Stock adjustment',
+        exact: true,
+      })
+      await adjustment
+        .getByRole('button', { name: 'Close', exact: true })
+        .click()
+      await expect(
+        product.getByRole('searchbox', { name: 'Search product records' }),
+      ).toHaveValue('opening')
+      await product.getByRole('button', { name: 'Back', exact: true }).click()
       await expect(
         page.getByPlaceholder('Search by name, SR or brand…'),
       ).toHaveValue('Maple Leaf')
