@@ -1,5 +1,26 @@
 import { expect, test } from '@playwright/test'
 
+test('demo bank tabs show sample incoming and outgoing payments', async ({
+  page,
+}) => {
+  await page.goto('/')
+  const tabs = page.getByRole('group', { name: 'Bank accounts' })
+  const table = page.getByRole('table').filter({
+    has: page.getByRole('columnheader', { name: 'Money in' }),
+  })
+  for (const name of ['HBL (Demo)', 'MCB (Demo)', 'Meezan Bank (Demo)']) {
+    await tabs.getByRole('button', { name, exact: true }).click()
+    await expect(
+      table.locator('tbody td:nth-child(3)').filter({ hasText: /Rs/ }),
+    ).toHaveCount(1)
+    await expect(
+      table.locator('tbody td:nth-child(4)').filter({ hasText: /Rs/ }),
+    ).toHaveCount(1)
+  }
+  await page.reload()
+  await expect(table.getByRole('row')).toHaveCount(3)
+})
+
 test('checkout caps split payments and later Udhar collection credits the assigned bank', async ({
   page,
 }) => {

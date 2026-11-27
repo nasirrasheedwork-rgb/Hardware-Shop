@@ -1,5 +1,7 @@
 import { active, defaults, shopDay, uid, type Change, type Row } from './index'
+import { banks } from './banks'
 import {
+  availableMethods,
   commit,
   movement,
   ledger,
@@ -91,6 +93,69 @@ async function seedDemoBanks(session: Session) {
   await session.db.sync_meta.put({ key, value: '1' })
 }
 
+async function seedDemoBankTransactions(session: Session) {
+  const key = 'demo-bank-transactions'
+  if (await session.db.sync_meta.get(key)) return
+
+  const rows = await session.db.records.toArray()
+  if (!availableMethods(rows).includes('Bank')) return
+  const supplier = active(rows, 'supplier').find(
+    (row) => row.demo && !row.data.inactive,
+  )
+  const product = active(rows, 'product').find(
+    (row) => row.demo && !row.data.inactive && row.data.code === 'D-101',
+  )
+  const unit = product?.data.units?.[0]
+  if (!supplier || !product || !unit?.purchase || !unit.retail) return
+
+  const demoSession: Session = {
+    ...session,
+    owner: true,
+    permissions: undefined,
+  }
+  for (const [index, sample] of sampleBanks.entries()) {
+    const bank = banks(rows).find(
+      (row) => row.demo && row.data.name === sample.name,
+    )
+    if (!bank) continue
+    for (const kind of ['purchase', 'sale'] as const) {
+      const purchase = kind === 'purchase'
+      const qty = purchase ? 5 + index : 2 + index
+      const rate = Math.max(
+        100,
+        Math.round((purchase ? unit.purchase : unit.retail) / 100) * 100,
+      )
+      await postDocument(
+        demoSession,
+        {
+          date: shopDay(
+            new Date(Date.now() - (purchase ? index + 1 : index) * 864e5),
+          ),
+          supplier: purchase ? supplier.id : undefined,
+          lines: [
+            {
+              product: product.id,
+              name: product.data.name || '',
+              unit: unit.unit,
+              factor: unit.factor,
+              qty,
+              rate,
+              discount: 0,
+              total: qty * rate,
+            },
+          ],
+          splits: [{ method: 'Bank', bank: bank.id, amount: qty * rate }],
+        },
+        kind,
+        undefined,
+        false,
+        true,
+      )
+    }
+  }
+  await session.db.sync_meta.put({ key, value: '1' })
+}
+
 export function initializeDemo(session: Session) {
   const { db } = session
   return db.transaction(
@@ -102,6 +167,7 @@ export function initializeDemo(session: Session) {
       const initialized = await db.sync_meta.get('initialized')
       if (initialized?.value === demoDataVersion) {
         await seedDemoBanks(session)
+        await seedDemoBankTransactions(session)
         return
       }
       await db.records.clear()
@@ -252,7 +318,10 @@ async function seedDemoRecords(s: Session) {
       })
     return { changes, result: { products, customers } }
   })
-  await s.db.sync_meta.delete('demo-bank-samples')
+  await s.db.sync_meta.bulkDelete([
+    'demo-bank-samples',
+    'demo-bank-transactions',
+  ])
   await seedDemoBanks(s)
   for (let day = 6; day >= 0; day--)
     for (let i = 0; i < 3; i++) {
@@ -291,6 +360,7 @@ async function seedDemoRecords(s: Session) {
         true,
       )
     }
+  await seedDemoBankTransactions(s)
 }
 export async function clearDemo(s: Session) {
   await commit(s, (rows) => ({
