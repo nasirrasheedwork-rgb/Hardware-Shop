@@ -161,6 +161,19 @@ export function Documents({
         ).find((account) => account.id === doc.data.party)?.outstanding ??
         [])
       : []
+  const invoiceRows = new Set<unknown>()
+  function invoiceRow(row: string[]) {
+    invoiceRows.add(row)
+    return row
+  }
+  const receiptRowClass = (row: unknown) =>
+    invoiceRows.has(row) ? 'receipt-invoice-row' : undefined
+  const paidAtPurchase = (sale: Row) => [
+    'Paid at purchase',
+    '',
+    '',
+    sale.data.paid === undefined ? 'N/A' : money(sale.data.paid),
+  ]
   const receiptRows = doc
     ? [
         ...(generalUdhar
@@ -169,14 +182,14 @@ export function Documents({
               ...wholeUdharPurchases.flatMap((entry) => {
                 const sale = entry.sale ? byId.get(entry.sale) : undefined
                 return [
-                  [
+                  invoiceRow([
                     sale
                       ? 'Invoice ' + (sale.data.code || '')
                       : 'Other account balance',
                     dayLabel(entry.date),
                     '',
                     money(entry.amount),
-                  ],
+                  ]),
                   ...(sale?.data.lines || [])
                     .filter((line) => line.qty > 0)
                     .map((line) => [
@@ -185,6 +198,7 @@ export function Documents({
                       money(line.rate),
                       money(line.total),
                     ]),
+                  ...(sale ? [paidAtPurchase(sale)] : []),
                 ]
               }),
               [
@@ -205,7 +219,12 @@ export function Documents({
           : []),
         ...(linkedSale
           ? [
-              ['Payment for Udhar invoice', linkedSale.data.code, '', ''],
+              invoiceRow([
+                'Payment for Udhar invoice',
+                linkedSale.data.code || '',
+                '',
+                '',
+              ]),
               [
                 'Purchase date',
                 linkedSale.data.date ? dayLabel(linkedSale.data.date) : 'N/A',
@@ -226,6 +245,7 @@ export function Documents({
                   money(line.rate),
                   money(line.total),
                 ]),
+              paidAtPurchase(linkedSale),
             ]
           : []),
         ...InvoiceRows(doc, shop?.data.showPrevious !== false),
@@ -281,6 +301,7 @@ export function Documents({
         ' · ' +
         (party(doc)?.data.name || 'Walk-in')
       }
+      rowClassName={receiptRowClass}
       thermal={printing === '80mm'}
       signature={printing !== '80mm'}
       head={
@@ -447,6 +468,7 @@ export function Documents({
           <GridTable
             head={['Item', 'Quantity', 'Rate', 'Amount']}
             body={receiptRows}
+            rowClassName={receiptRowClass}
           />
           {doc.data.creditBank && (
             <p>

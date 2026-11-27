@@ -65,9 +65,13 @@ test('offline credit sale, receipt, purchase and expense persist on reload', asy
     page.getByRole('region', { name: 'Slip details' }),
   ).toContainText('Payment receipt')
   const receipt = page.getByRole('region', { name: 'Slip details' })
+  await expect(
+    receipt.getByRole('row', { name: /^Invoice / }).first(),
+  ).toHaveClass('receipt-invoice-row')
   for (const text of [
     'Whole Udhar account',
     'White Chips',
+    'Paid at purchase',
     'Udhar payment date',
     'Udhar balance before payment',
     'Udhar balance remaining',

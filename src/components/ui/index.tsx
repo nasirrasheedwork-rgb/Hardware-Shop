@@ -219,10 +219,12 @@ export function SecretInput({
 export function GridTable({
   head,
   body,
+  rowClassName,
   empty = 'No matching records.',
 }: {
   head: string[]
   body: ReactNode[][]
+  rowClassName?: (row: ReactNode[]) => string | undefined
   empty?: string
 }) {
   return body.length ? (
@@ -237,7 +239,7 @@ export function GridTable({
         </thead>
         <tbody>
           {body.map((row, i) => (
-            <tr key={i}>
+            <tr key={i} className={rowClassName?.(row)}>
               {row.map((cell, j) => (
                 <td key={j}>{cell}</td>
               ))}
@@ -288,6 +290,7 @@ export function Print({
   shop,
   signature = false,
   meta,
+  rowClassName,
 }: {
   title: string
   rows: ReactNode[][]
@@ -296,6 +299,7 @@ export function Print({
   shop?: Row
   signature?: boolean
   meta?: ReactNode
+  rowClassName?: (row: ReactNode[]) => string | undefined
 }) {
   return (
     <div className={'print-document ' + (thermal ? 'thermal' : '')}>
@@ -310,7 +314,7 @@ export function Print({
       </p>
       <h2>{title}</h2>
       {meta}
-      <GridTable head={head} body={rows} />
+      <GridTable head={head} body={rows} rowClassName={rowClassName} />
       {signature && (
         <p className="signature">
           Prepared by __________________ &nbsp; Received by __________________

@@ -1862,3 +1862,15 @@ dialog .metrics {
   background: var(--indigo-soft);
   border-bottom-color: var(--accent);
 }
+
+.receipt-invoice-row > td {
+  background: var(--indigo-soft);
+  font-weight: 700;
+}
+
+@media print {
+  .receipt-invoice-row > td {
+    print-color-adjust: exact;
+    background: #eee;
+  }
+}
