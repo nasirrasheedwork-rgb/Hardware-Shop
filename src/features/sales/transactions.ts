@@ -36,7 +36,10 @@ export interface Session {
   actor: string
   cloud: boolean
   owner: boolean
+  permissions?: string[]
 }
+export const permitted = (session: Session, capability: string) =>
+  session.permissions ? session.permissions.includes(capability) : session.owner
 export const commit = <T>(s: Session, work: Parameters<typeof mutate<T>>[2]) =>
   mutate(s.db, s.actor, work, s.cloud)
 export const ledger = (
@@ -94,7 +97,8 @@ export function postDocument(
   allowCredit = false,
   demo = false,
 ) {
-  if (kind === 'purchase' && !s.owner) throw Error('Owner access required.')
+  if (kind === 'purchase' && !permitted(s, 'purchases'))
+    throw Error('Owner access required.')
   return commit(s, async (rows, next) => {
     const id = uid(),
       date = input.date || shopDay(),
@@ -121,14 +125,16 @@ export function postDocument(
         u = p?.data.units?.find((u) => u.unit === line.unit)
       if (!p || p.data.inactive || !u)
         throw Error('An item or unit is no longer available.')
-      const rate = s.owner
-        ? line.rate
-        : profile === 'Contractor'
-          ? u.wholesale || u.retail
-          : profile === 'Builder/Company'
-            ? u.special || u.wholesale || u.retail
-            : u.retail
-      const discount = s.owner ? line.discount : 0
+      const rate =
+        permitted(s, 'discounts') || kind === 'purchase'
+          ? line.rate
+          : profile === 'Contractor'
+            ? u.wholesale || u.retail
+            : profile === 'Builder/Company'
+              ? u.special || u.wholesale || u.retail
+              : u.retail
+      const discount =
+        permitted(s, 'discounts') || kind === 'purchase' ? line.discount : 0
       if (
         !Number.isFinite(line.qty) ||
         line.qty <= 0 ||
@@ -163,7 +169,7 @@ export function postDocument(
         rate,
         discount,
         total: Math.round(rate * line.qty) - discount,
-        ...(s.owner ? { cost } : {}),
+        cost,
       }
     })
     if (!lines.length) throw Error('Add at least one item.')
@@ -172,7 +178,9 @@ export function postDocument(
       input.delivery || 0,
       input.labour || 0,
       input.other || 0,
-      s.owner ? input.discount || 0 : 0,
+      permitted(s, 'discounts') || kind === 'purchase'
+        ? input.discount || 0
+        : 0,
       !!settings?.nearest,
     )
     if (
@@ -327,7 +335,7 @@ export function postPayment(s: Session, input: Data) {
       throw Error('Enter a valid party and payment.')
     if (party.kind === 'customer' && amount > balance(rows, party.id))
       throw Error('Payment cannot exceed the customer balance due.')
-    if (!s.owner && party.kind !== 'customer')
+    if (!permitted(s, party.kind === 'customer' ? 'accounts' : 'purchases'))
       throw Error('Owner access required.')
     if (method === 'Cheque' && (!input.cheque || !input.due))
       throw Error('Enter the cheque number and due date.')
@@ -437,7 +445,8 @@ export function reverseDocument(
   voided = false,
   refund = 0,
 ) {
-  if (!s.owner) throw Error('Owner access required.')
+  if (!permitted(s, 'reversals'))
+    throw Error('Return and void permission is required.')
   return commit(s, async (rows, next) => {
     const original = rows.find(
       (r) =>

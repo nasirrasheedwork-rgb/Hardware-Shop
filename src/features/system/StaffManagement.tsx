@@ -42,20 +42,72 @@ const permissions = [
   },
   { id: 'products', label: 'View products', paths: ['/products'] },
   { id: 'movements', label: 'View stock movements', paths: ['/movements'] },
+  { id: 'dashboard', label: 'Dashboard and bank balances', paths: ['/'] },
+  { id: 'reports', label: 'Reports and exports', paths: ['/reports'] },
+  { id: 'activity', label: 'Activity log', paths: ['/activity'] },
+  {
+    id: 'purchases',
+    label: 'Purchases and supplier accounts',
+    paths: ['/purchases', '/suppliers'],
+  },
+  { id: 'expenses', label: 'View and record expenses', paths: ['/expenses'] },
+  {
+    id: 'cash',
+    label: 'Cash book, opening cash and day close',
+    paths: ['/cash'],
+  },
+  { id: 'rates', label: 'Update rates', paths: ['/rates'] },
+  {
+    id: 'stock-edit',
+    label: 'Create and edit products; adjust stock',
+    paths: ['/products'],
+  },
+  {
+    id: 'costs',
+    label: 'View purchase rates and stock value',
+    paths: ['/products'],
+  },
+  {
+    id: 'discounts',
+    label: 'Override prices and discounts at checkout',
+    paths: ['/sale', '/quotes'],
+  },
+  {
+    id: 'contacts',
+    label: 'Add and edit customer and supplier details',
+    paths: ['/customers'],
+  },
+  { id: 'reversals', label: 'Return items and void slips', paths: ['/slips'] },
+  {
+    id: 'sync',
+    label: 'Synchronization, backup and restore',
+    paths: ['/sync'],
+  },
+  {
+    id: 'admin',
+    label: 'Shop settings, security and staff management',
+    paths: ['/settings'],
+  },
 ]
 
 export function staffAccess(row: Row) {
-  if (!row.data.staffRoleName) return staffRoles[staffRole(row)]
+  if (!row.data.staffRoleName)
+    return {
+      ...staffRoles[staffRole(row)],
+      permissions:
+        staffRole(row) === 'cashier'
+          ? ['sales', 'accounts', 'products']
+          : ['products', 'movements'],
+      full: false,
+    }
+  const granted = permissions.filter((permission) =>
+    row.data.staffPermissions?.includes(permission.id),
+  )
   return {
     label: row.data.staffRoleName,
-    paths: [
-      ...permissions
-        .filter((permission) =>
-          row.data.staffPermissions?.includes(permission.id),
-        )
-        .flatMap((permission) => permission.paths),
-      '/guide',
-    ],
+    permissions: granted.map((permission) => permission.id),
+    full: granted.length === permissions.length,
+    paths: [...granted.flatMap((permission) => permission.paths), '/guide'],
   }
 }
 
@@ -82,17 +134,7 @@ export function StaffManagement({
   const current = accounts.find((row) => row.id === editing)
   const hasOwnerPin = !!localStorage.getItem('hardware-pin:' + scope)
   function openEditor(account?: Row) {
-    setChecked(
-      account
-        ? permissions
-            .filter((permission) =>
-              permission.paths.every((path) =>
-                staffAccess(account).paths.includes(path),
-              ),
-            )
-            .map((permission) => permission.id)
-        : [],
-    )
+    setChecked(account ? staffAccess(account).permissions : [])
     setEditing(account?.id || '')
   }
 

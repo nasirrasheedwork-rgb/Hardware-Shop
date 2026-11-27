@@ -200,7 +200,8 @@ function App() {
       db,
       actor: mode === 'cloud' ? account : staff?.id || device,
       cloud: mode === 'cloud',
-      owner: !staff,
+      owner: !staff || staffAccess(staff).permissions.includes('admin'),
+      permissions: staff ? staffAccess(staff).permissions : undefined,
     }),
     [db, mode, account, staff],
   )
@@ -519,7 +520,13 @@ function Shell({
     shop = active(rows, 'settings').find((r) => r.data.ref === 'shop'),
     demo = mode === 'demo'
   const role = staff ? staffAccess(staff) : undefined
-  const canVisit = (path: string) => !role || role.paths.includes(path)
+  const canVisit = (path: string) =>
+    !role ||
+    role.full ||
+    role.paths.some(
+      (route) =>
+        path === route || (route !== '/' && path.startsWith(route + '/')),
+    )
   const displayName =
     staff?.data.name || user?.user_metadata.full_name?.split(' ')[0] || 'Owner'
   const inventory = useMemo(() => summarizeStock(rows), [rows]),
@@ -798,7 +805,7 @@ function Shell({
                   <span className="demo-dot" /> Demo workspace{' '}
                   <span className="demo-hint">· Sample records</span>
                 </span>
-                {session.owner && (
+                {!staff && (
                   <button onClick={changeWorkspace}>
                     Switch workspace <ChevronDown size={14} />
                   </button>
@@ -834,7 +841,9 @@ function Shell({
                       element={
                         <Overview
                           rows={rows}
-                          owner={session.owner}
+                          owner={
+                            !staff || !!session.permissions?.includes('reports')
+                          }
                           name={displayName}
                         />
                       }
@@ -992,7 +1001,7 @@ function Shell({
         <AnimatePresence>
           {palette && canVisit('/sale') && (
             <Palette
-              allowed={role?.paths}
+              allowed={role?.full ? undefined : role?.paths}
               rows={rows}
               close={() => setPalette(false)}
               navigate={nav}
@@ -1045,7 +1054,7 @@ function Shell({
               >
                 <Sun size={16} /> Theme
               </Button>
-              {session.owner && (
+              {!staff && (
                 <Button onClick={changeWorkspace}>
                   <Cloud size={16} /> Switch workspace
                 </Button>

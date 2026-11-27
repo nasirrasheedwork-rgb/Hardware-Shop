@@ -39,6 +39,7 @@ import {
   commit,
   availableMethods,
   postDocument,
+  permitted,
   hasUdharDetails,
   validCustomerPhone,
   type Session,
@@ -419,7 +420,7 @@ export function Checkout({
                 ))}
             </select>
           </Field>
-          {!purchase && session.owner && (
+          {!purchase && permitted(session, 'contacts') && (
             <Button onClick={() => setNewCustomer(true)}>
               <Plus size={14} /> Quick add customer
             </Button>
@@ -505,14 +506,16 @@ export function Checkout({
                           type="number"
                           min="0"
                           step=".01"
-                          disabled={!session.owner}
+                          disabled={
+                            !(permitted(session, 'discounts') || purchase)
+                          }
                           value={l.rate / 100}
                           onChange={(e) =>
                             changeLine(i, { rate: paisa(e.target.value) })
                           }
                         />
                       </Field>
-                      {session.owner && (
+                      {(permitted(session, 'discounts') || purchase) && (
                         <Field label="Line discount">
                           <input
                             type="number"
@@ -564,7 +567,12 @@ export function Checkout({
                   ['Discount', discount, setDiscount],
                 ] as const
               )
-                .filter(([label]) => session.owner || label !== 'Discount')
+                .filter(
+                  ([label]) =>
+                    permitted(session, 'discounts') ||
+                    purchase ||
+                    label !== 'Discount',
+                )
                 .map(([label, value, set]) => (
                   <Field key={label} label={label}>
                     <input
@@ -576,7 +584,7 @@ export function Checkout({
                     />
                   </Field>
                 ))}
-              {session.owner && (
+              {(permitted(session, 'discounts') || purchase) && (
                 <label className="check">
                   <input
                     type="checkbox"

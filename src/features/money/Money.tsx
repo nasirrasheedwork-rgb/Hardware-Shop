@@ -55,6 +55,7 @@ import {
   ledger,
   availableMethods,
   postPayment,
+  permitted,
   type Session,
 } from '../sales/transactions'
 export const customerTypes = [
@@ -303,7 +304,7 @@ export function Parties({
       id = editing?.id || uid(),
       opening = paisa(f.get('opening'))
     try {
-      if (!session.owner || !name) throw Error('Enter a name.')
+      if (!permitted(session, 'contacts') || !name) throw Error('Enter a name.')
       await commit(session, () => ({
         changes: [
           {
@@ -375,7 +376,7 @@ export function Parties({
                 <Wallet size={16} /> Record payment
               </Button>
             )}
-            {session.owner && (
+            {permitted(session, 'contacts') && (
               <Button primary onClick={() => setEditor('')}>
                 <Plus size={16} /> Add {khata ? tab : kind}
               </Button>
@@ -394,7 +395,7 @@ export function Parties({
           >
             Receivables
           </button>
-          {session.owner && (
+          {permitted(session, 'purchases') && (
             <button
               className={tab === 'supplier' ? 'selected' : ''}
               onClick={() => {
@@ -609,7 +610,7 @@ export function Parties({
                 >
                   Record payment
                 </Button>
-                {session.owner && (
+                {permitted(session, 'contacts') && (
                   <Button onClick={() => setEditor(party.id)}>
                     Edit contact
                   </Button>
@@ -1152,7 +1153,8 @@ export function Expenses({ rows, session }: { rows: Row[]; session: Session }) {
       amount = paisa(f.get('amount')),
       method = value(f, 'method')
     try {
-      if (!session.owner || amount <= 0) throw Error('Enter a positive amount.')
+      if (!permitted(session, 'expenses') || amount <= 0)
+        throw Error('Enter a positive amount.')
       await commit(session, (current) => {
         const bank = value(f, 'bank') || undefined
         if (
@@ -1340,7 +1342,11 @@ export function CashBook({ rows, session }: { rows: Row[]; session: Session }) {
     const data = new FormData(event.currentTarget)
     const amount = paisa(data.get('amount'))
     try {
-      if (!session.owner || !Number.isSafeInteger(amount) || amount < 0)
+      if (
+        !permitted(session, 'cash') ||
+        !Number.isSafeInteger(amount) ||
+        amount < 0
+      )
         throw Error('Enter a valid opening cash amount.')
       await commit(session, (current) => {
         const previous = cashOpeningRecord(current, date)
@@ -1369,7 +1375,7 @@ export function CashBook({ rows, session }: { rows: Row[]; session: Session }) {
   async function close(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     try {
-      if (!session.owner) throw Error('Owner access required.')
+      if (!permitted(session, 'cash')) throw Error('Owner access required.')
       await commit(session, (current) => {
         const previous = active(current, 'close').find(
             (r) => r.data.date === date,
@@ -1444,7 +1450,7 @@ export function CashBook({ rows, session }: { rows: Row[]; session: Session }) {
         <Panel
           title="Day close"
           action={
-            session.owner && (
+            permitted(session, 'cash') && (
               <Button onClick={() => setSettingOpening(true)}>
                 Set opening cash
               </Button>

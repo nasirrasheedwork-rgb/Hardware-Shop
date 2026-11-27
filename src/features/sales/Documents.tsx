@@ -30,7 +30,7 @@ import {
   Print,
   share,
 } from '../../components/ui'
-import { reverseDocument, type Session } from './transactions'
+import { permitted, reverseDocument, type Session } from './transactions'
 export const docLabels: Record<string, string> = {
   sale: 'Sale',
   quotation: 'Quotation',
@@ -506,7 +506,7 @@ export function Documents({
             >
               <Send size={16} /> WhatsApp
             </Button>
-            {session.owner &&
+            {permitted(session, 'reversals') &&
               ['sale', 'purchase'].includes(doc.kind) &&
               doc.data.status !== 'Voided' && (
                 <>

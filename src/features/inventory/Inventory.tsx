@@ -41,7 +41,12 @@ import {
   Panel,
   Print,
 } from '../../components/ui'
-import { commit, movement, type Session } from '../sales/transactions'
+import {
+  permitted,
+  commit,
+  movement,
+  type Session,
+} from '../sales/transactions'
 export const units = [
   'Bag',
   'Kg',
@@ -191,7 +196,7 @@ export function Inventory({
               {grid ? <List size={16} /> : <Grid2X2 size={16} />}{' '}
               {grid ? 'Table' : 'Grid'}
             </Button>
-            {session.owner && (
+            {permitted(session, 'stock-edit') && (
               <Button primary onClick={() => setEdit('')}>
                 <Plus size={16} /> Add product
               </Button>
@@ -205,7 +210,7 @@ export function Inventory({
           <span>Total products</span>
           <strong>{all.length}</strong>
         </div>
-        {session.owner && (
+        {permitted(session, 'costs') && (
           <div>
             <Boxes />
             <span>Stock value</span>
@@ -379,7 +384,7 @@ export function Inventory({
             <Button primary onClick={() => nav('/sale?product=' + selected.id)}>
               Sell this
             </Button>
-            {session.owner && (
+            {permitted(session, 'stock-edit') && (
               <>
                 <Button onClick={() => setEdit(selected.id)}>
                   Edit product
@@ -405,7 +410,7 @@ export function Inventory({
               'Base factor',
               'Retail',
               'Wholesale',
-              ...(session.owner ? ['Purchase'] : []),
+              ...(permitted(session, 'costs') ? ['Purchase'] : []),
             ]}
             body={(selected.data.units || [])
               .filter((u) => matches(detailQuery, u.unit))
@@ -414,7 +419,7 @@ export function Inventory({
                 u.factor,
                 money(u.retail),
                 money(u.wholesale),
-                ...(session.owner ? [money(u.purchase)] : []),
+                ...(permitted(session, 'costs') ? [money(u.purchase)] : []),
               ])}
           />
           <h3>Rate history</h3>
@@ -543,7 +548,7 @@ function ProductEditor({
       val = (k: string) => String(f.get(k) || '').trim()
     try {
       if (
-        !session.owner ||
+        !permitted(session, 'stock-edit') ||
         !val('name') ||
         !val('code') ||
         !val('category') ||
@@ -762,8 +767,11 @@ function ProductEditor({
                 onChange={(e) => edit(i, { factor: Number(e.target.value) })}
               />
             </Field>
-            {(['retail', 'wholesale', 'special', 'purchase'] as const).map(
-              (k) => (
+            {(['retail', 'wholesale', 'special', 'purchase'] as const)
+              .filter(
+                (key) => key !== 'purchase' || permitted(session, 'costs'),
+              )
+              .map((k) => (
                 <Field key={k} label={k[0].toUpperCase() + k.slice(1)}>
                   <input
                     type="number"
@@ -773,8 +781,7 @@ function ProductEditor({
                     onChange={(e) => edit(i, { [k]: paisa(e.target.value) })}
                   />
                 </Field>
-              ),
-            )}
+              ))}
             {i > 0 && (
               <Button
                 onClick={() =>
@@ -879,7 +886,7 @@ export function Rates({ rows, session }: { rows: Row[]; session: Session }) {
   const save = async () => {
     try {
       await commit(session, (current) => {
-        if (!session.owner) throw Error('Owner access required.')
+        if (!permitted(session, 'rates')) throw Error('Owner access required.')
         const changes: Change[] = []
         for (const p of active(current, 'product')) {
           let changed = false
