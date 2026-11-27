@@ -60,17 +60,57 @@ export function seedCategories(s: Session) {
 }
 export const demoDataVersion = '2'
 
+const sampleBanks = [
+  { name: 'HBL (Demo)', amount: 12500000 },
+  { name: 'MCB (Demo)', amount: 8500000 },
+  { name: 'Meezan Bank (Demo)', amount: 6500000 },
+]
+
+async function seedDemoBanks(session: Session) {
+  const key = 'demo-bank-samples'
+  if (await session.db.sync_meta.get(key)) return
+  await commit(session, (rows) => ({
+    changes: sampleBanks
+      .filter(
+        (bank) =>
+          !rows.some(
+            (row) =>
+              row.kind === 'settings' &&
+              !row.deleted_at &&
+              row.data.ref === 'bank' &&
+              row.data.name?.toLowerCase() === bank.name.toLowerCase(),
+          ),
+      )
+      .map((bank) => ({
+        kind: 'settings',
+        demo: true,
+        data: { ...bank, ref: 'bank', note: 'Sample opening balance' },
+      })),
+    result: null,
+  }))
+  await session.db.sync_meta.put({ key, value: '1' })
+}
+
 export function initializeDemo(session: Session) {
   const { db } = session
-  return db.transaction('rw', db.records, db.sync_queue, db.sync_meta, async () => {
-    const initialized = await db.sync_meta.get('initialized')
-    if (initialized?.value === demoDataVersion) return
-    await db.records.clear()
-    await db.sync_queue.clear()
-    await db.sync_meta.clear()
-    await seedDemoRecords(session)
-    await db.sync_meta.put({ key: 'initialized', value: demoDataVersion })
-  })
+  return db.transaction(
+    'rw',
+    db.records,
+    db.sync_queue,
+    db.sync_meta,
+    async () => {
+      const initialized = await db.sync_meta.get('initialized')
+      if (initialized?.value === demoDataVersion) {
+        await seedDemoBanks(session)
+        return
+      }
+      await db.records.clear()
+      await db.sync_queue.clear()
+      await db.sync_meta.clear()
+      await seedDemoRecords(session)
+      await db.sync_meta.put({ key: 'initialized', value: demoDataVersion })
+    },
+  )
 }
 
 export function seedDemo(s: Session) {
@@ -194,9 +234,17 @@ async function seedDemoRecords(s: Session) {
     changes.push({
       kind: 'customer',
       demo: true,
-      data: { name: 'Gulberg Renovations (Demo)', partyType: 'Contractor', phone: '03000000005' },
+      data: {
+        name: 'Gulberg Renovations (Demo)',
+        partyType: 'Contractor',
+        phone: '03000000005',
+      },
     })
-    for (const name of ['National Cement Supply', 'Al Noor Materials', 'Pak Stone Supply'])
+    for (const name of [
+      'National Cement Supply',
+      'Al Noor Materials',
+      'Pak Stone Supply',
+    ])
       changes.push({
         kind: 'supplier',
         demo: true,
@@ -204,6 +252,8 @@ async function seedDemoRecords(s: Session) {
       })
     return { changes, result: { products, customers } }
   })
+  await s.db.sync_meta.delete('demo-bank-samples')
+  await seedDemoBanks(s)
   for (let day = 6; day >= 0; day--)
     for (let i = 0; i < 3; i++) {
       const p =

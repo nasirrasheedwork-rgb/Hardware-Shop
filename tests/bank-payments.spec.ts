@@ -4,6 +4,9 @@ test('checkout caps split payments and later Udhar collection credits the assign
   page,
 }) => {
   await page.goto('/settings?tab=Bank+accounts')
+  for (const name of ['HBL (Demo)', 'MCB (Demo)', 'Meezan Bank (Demo)']) {
+    await expect(page.getByRole('cell', { name, exact: true })).toBeVisible()
+  }
   for (const name of ['HBL Main', 'Meezan Shop']) {
     await page
       .getByRole('button', { name: 'Add bank account', exact: true })
@@ -106,7 +109,7 @@ test('checkout caps split payments and later Udhar collection credits the assign
     .first()
     .click()
   const bankTabs = page.getByRole('group', { name: 'Bank accounts' })
-  await expect(bankTabs.getByRole('button')).toHaveCount(2)
+  await expect(bankTabs.getByRole('button')).toHaveCount(5)
   await bankTabs.getByRole('button', { name: 'Meezan Shop' }).click()
   await expect(page.getByText('Balance Rs 35', { exact: true })).toBeVisible()
   await bankTabs.getByRole('button', { name: 'HBL Main' }).click()
