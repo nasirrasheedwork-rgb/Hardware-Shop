@@ -120,11 +120,18 @@ test('checkout caps split payments and later Udhar collection credits the assign
   await expect(receipt).toContainText('Bank account Meezan Shop')
   for (const text of [
     'White Chips',
-    'Purchase date',
+    'Already paid',
+    'Udhar paid in full',
     'Udhar payment date',
     'Invoice balance after payment',
   ])
     await expect(receipt).toContainText(text)
+  await expect(receipt.getByRole('row', { name: /^Invoice [A-Z]{3}-/ })).toHaveClass(
+    'receipt-invoice-row',
+  )
+  await expect(
+    receipt.getByRole('row', { name: /^Already paid Cash/ }),
+  ).toContainText('Rs 50')
   await page.getByRole('button', { name: 'Back', exact: true }).click()
 
   await page

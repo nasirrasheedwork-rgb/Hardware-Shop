@@ -71,7 +71,7 @@ test('offline credit sale, receipt, purchase and expense persist on reload', asy
   for (const text of [
     'Whole Udhar account',
     'White Chips',
-    'Paid at purchase',
+    'Already paid',
     'Udhar payment date',
     'Udhar balance before payment',
     'Udhar balance remaining',

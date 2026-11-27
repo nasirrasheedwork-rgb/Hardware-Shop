@@ -152,13 +152,22 @@ export function Documents({
     !doc.data.invoice &&
     !doc.data.ref &&
     party(doc)?.kind === 'customer'
+  const priorRows =
+    doc?.kind === 'payment' && (generalUdhar || linkedSale)
+      ? rows
+          .filter((row) => row.created_at < doc.created_at)
+          .map((row) =>
+            row.deleted_at && row.deleted_at >= doc.created_at
+              ? { ...row, deleted_at: null }
+              : row,
+          )
+      : []
   const wholeUdharPurchases =
     generalUdhar && doc
       ? (doc.data.udharPurchases ??
-        receivablesAging(
-          rows.filter((row) => row.created_at < doc.created_at),
-          '9999-12-31',
-        ).find((account) => account.id === doc.data.party)?.outstanding ??
+        receivablesAging(priorRows, '9999-12-31').find(
+          (account) => account.id === doc.data.party,
+        )?.outstanding ??
         [])
       : []
   const invoiceRows = new Set<unknown>()
@@ -168,12 +177,66 @@ export function Documents({
   }
   const receiptRowClass = (row: unknown) =>
     invoiceRows.has(row) ? 'receipt-invoice-row' : undefined
-  const paidAtPurchase = (sale: Row) => [
-    'Paid at purchase',
-    '',
-    '',
-    sale.data.paid === undefined ? 'N/A' : money(sale.data.paid),
-  ]
+  function purchaseRows(sale: Row, due: number) {
+    const bounced = new Set(
+      active(priorRows, 'cheque_event')
+        .filter((row) => row.data.status === 'Bounced')
+        .map((row) => row.data.ref),
+    )
+    const payments = active(priorRows, 'payment').filter(
+      (row) => row.data.ref === sale.id || row.data.invoice === sale.id,
+    )
+    const recorded = payments.map((row) => ({
+      ...row.data,
+      amount: bounced.has(row.id) ? 0 : row.data.amount,
+    }))
+    if (!payments.some((row) => row.data.ref === sale.id)) {
+      recorded.unshift(...(sale.data.splits || []))
+    }
+    let applied = Math.max(0, (sale.data.total ?? due) - due)
+    const breakdown: string[][] = []
+    for (const payment of recorded) {
+      if (!payment.method || payment.method === 'Credit') continue
+      const amount = Math.min(applied, payment.amount || 0)
+      if (amount <= 0) continue
+      applied -= amount
+      const bank = payment.bank ? byId.get(payment.bank)?.data.name : undefined
+      breakdown.push([
+        'Already paid',
+        [payment.method, bank].filter(Boolean).join(' \u00b7 '),
+        '',
+        money(amount),
+      ])
+    }
+    if (applied > 0)
+      breakdown.push([
+        'Already applied',
+        'Source unavailable',
+        '',
+        money(applied),
+      ])
+    return [
+      ...breakdown,
+      ...(sale.data.lines || [])
+        .filter((line) => line.qty > 0)
+        .map((line) => [
+          line.name,
+          line.qty + ' ' + line.unit,
+          money(line.rate),
+          money(line.total),
+        ]),
+    ]
+  }
+  const linkedDue =
+    linkedSale && doc
+      ? doc.data.invoiceBalanceAfter === undefined
+        ? invoiceDue(priorRows, linkedSale)
+        : doc.data.invoiceBalanceAfter + (doc.data.amount || 0)
+      : undefined
+  const linkedBalanceAfter =
+    linkedDue === undefined
+      ? undefined
+      : Math.max(0, linkedDue - (doc?.data.amount || 0))
   const receiptRows = doc
     ? [
         ...(generalUdhar
@@ -190,15 +253,7 @@ export function Documents({
                     '',
                     money(entry.amount),
                   ]),
-                  ...(sale?.data.lines || [])
-                    .filter((line) => line.qty > 0)
-                    .map((line) => [
-                      line.name,
-                      line.qty + ' ' + line.unit,
-                      money(line.rate),
-                      money(line.total),
-                    ]),
-                  ...(sale ? [paidAtPurchase(sale)] : []),
+                  ...(sale ? purchaseRows(sale, entry.amount) : []),
                 ]
               }),
               [
@@ -217,35 +272,21 @@ export function Documents({
               ],
             ]
           : []),
-        ...(linkedSale
+        ...(linkedSale && linkedDue !== undefined
           ? [
               invoiceRow([
-                'Payment for Udhar invoice',
-                linkedSale.data.code || '',
-                '',
-                '',
-              ]),
-              [
-                'Purchase date',
+                'Invoice ' + (linkedSale.data.code || ''),
                 linkedSale.data.date ? dayLabel(linkedSale.data.date) : 'N/A',
                 '',
-                '',
-              ],
+                money(linkedDue),
+              ]),
+              ...purchaseRows(linkedSale, linkedDue),
               [
                 'Udhar payment date',
                 dayLabel(doc.data.date || shopDay()),
                 '',
                 '',
               ],
-              ...(linkedSale.data.lines || [])
-                .filter((line) => line.qty > 0)
-                .map((line) => [
-                  line.name,
-                  line.qty + ' ' + line.unit,
-                  money(line.rate),
-                  money(line.total),
-                ]),
-              paidAtPurchase(linkedSale),
             ]
           : []),
         ...InvoiceRows(doc, shop?.data.showPrevious !== false),
@@ -267,14 +308,17 @@ export function Documents({
                 : []),
             ]
           : []),
-        ...(linkedSale && doc.data.invoiceBalanceAfter !== undefined
+        ...(linkedBalanceAfter !== undefined
           ? [
               [
                 'Invoice balance after payment',
                 '',
                 '',
-                money(doc.data.invoiceBalanceAfter),
+                money(linkedBalanceAfter),
               ],
+              ...(linkedBalanceAfter === 0
+                ? [['Payment status', 'Udhar paid in full', '', '']]
+                : []),
             ]
           : []),
       ]
