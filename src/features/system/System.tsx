@@ -35,6 +35,8 @@ import {
   Page,
   Panel,
 } from '../../components/ui'
+import { WeekFilter } from '../reports/WeekFilter'
+import { StaffManagement } from './StaffManagement'
 import { BankAccounts } from './BankAccounts'
 import { Subcategories } from '../inventory/Subcategories'
 import { categorySubcategories } from '../inventory/catalog'
@@ -47,6 +49,7 @@ const settingTabs = [
   'Expense categories',
   'Payment methods',
   'Bank accounts',
+  'Staff management',
   'Stock rules',
   'Appearance',
   'Language',
@@ -328,22 +331,24 @@ export function Settings({
               )}
               {tab === 'Payment methods' && (
                 <div className="form-grid">
-                  {methods.map((method) => (
-                    <label className="check" key={method}>
-                      <input
-                        type="checkbox"
-                        name={method}
-                        disabled={method === 'Cash'}
-                        defaultChecked={
-                          method === 'Cash' ||
-                          (shop?.data.paymentMethods ?? methods).includes(
-                            method,
-                          )
-                        }
-                      />
-                      {method}
-                    </label>
-                  ))}
+                  {methods
+                    .filter((method) => method !== 'Cheque')
+                    .map((method) => (
+                      <label className="check" key={method}>
+                        <input
+                          type="checkbox"
+                          name={method}
+                          disabled={method === 'Cash'}
+                          defaultChecked={
+                            method === 'Cash' ||
+                            (shop?.data.paymentMethods ?? methods).includes(
+                              method,
+                            )
+                          }
+                        />
+                        {method}
+                      </label>
+                    ))}
                 </div>
               )}
               {tab === 'Stock rules' && (
@@ -442,6 +447,9 @@ export function Settings({
                 )}
               </div>
             </>
+          )}
+          {tab === 'Staff management' && (
+            <StaffManagement rows={rows} session={session} scope={scope} />
           )}
           {tab === 'Bank accounts' && (
             <BankAccounts rows={rows} session={session} />
@@ -602,6 +610,17 @@ export function Synchronization({
         title="Synchronization"
         subtitle="Review this device, pending changes and backups."
       />
+      <Panel title="How synchronization works">
+        <p>
+          {session.cloud
+            ? 'Changes save on this device first. When connected, pending changes upload and this device downloads updates from the cloud workspace.'
+            : 'This workspace saves records in this browser. Online means the device has an internet connection. Cloud synchronization requires a connected cloud workspace.'}
+        </p>
+        <p>
+          Download JSON backup saves a copy you can keep separately. Restore
+          file replaces this workspace with the contents of that backup.
+        </p>
+      </Panel>
       <div className="two">
         <Panel
           title="Device status"
@@ -666,7 +685,9 @@ export function Synchronization({
 }
 export function Activity({ rows }: { rows: Row[] }) {
   const [query, setQuery] = useState('')
+  const [day, setDay] = useState('')
   const events = active(rows, 'audit')
+    .filter((row) => !day || shopDay(row.created_at) === day)
     .filter((r) =>
       matches(
         query,
@@ -687,6 +708,7 @@ export function Activity({ rows }: { rows: Row[] }) {
         subtitle="Review changes made across this workspace."
       />
       <Panel title="Recent activity">
+        <WeekFilter selected={day} setSelected={setDay} />
         <div className="toolbar">
           <SearchInput
             label="Search activity"

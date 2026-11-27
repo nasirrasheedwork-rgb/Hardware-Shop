@@ -63,13 +63,19 @@ import {
 } from './lib/db'
 import { demoDataVersion, initializeDemo, seedCategories } from './lib/db/seed'
 import { cloud, login, startSync, verifyPin } from './lib/sync'
+import {
+  staffAccounts,
+  staffPinScope,
+  staffRole,
+  staffRoles,
+} from './features/system/StaffManagement'
 import { Overview } from './features/reports/Overview'
 import { Reports } from './features/reports/Reports'
 import { Checkout } from './features/sales/Checkout'
 import { Documents } from './features/sales/Documents'
 import { type Session } from './features/sales/transactions'
 import { Inventory, Movements, Rates } from './features/inventory/Inventory'
-import { CashBook, Cheques, Expenses, Parties } from './features/money/Money'
+import { CashBook, Expenses, Parties } from './features/money/Money'
 import {
   Activity,
   Settings,
@@ -114,7 +120,6 @@ const groups = [
     [
       ['Khata and payments', '/khata', BookOpen],
       ['Customers', '/customers', Users],
-      ['Cheques', '/cheques', Banknote],
       ['Expenses', '/expenses', Wallet],
       ['Cash book', '/cash', Landmark],
     ],
@@ -148,7 +153,6 @@ const ur: Record<string, string> = {
   'Update rates': 'قیمتیں تبدیل کریں',
   'Khata and payments': 'کھاتہ اور ادائیگیاں',
   Customers: 'گاہک',
-  Cheques: 'چیک',
   Expenses: 'اخراجات',
   'Cash book': 'کیش بک',
   Reports: 'رپورٹس',
@@ -177,18 +181,32 @@ function App() {
     ),
     [switching, setSwitching] = useState(false),
     [initializing, setInitializing] = useState(true)
+  const [staff, setStaff] = useState<Row | null>(null)
   const scope = mode === 'cloud' ? account || 'signed-out' : mode
   const db = useMemo(() => openShop(scope), [scope])
+  const localStaff =
+    useLiveQuery<Row[]>(
+      () =>
+        mode === 'cloud'
+          ? Promise.resolve([])
+          : db.records
+              .where('kind')
+              .equals('settings')
+              .toArray()
+              .then(staffAccounts),
+      [db, mode],
+    ) || []
   const session = useMemo<Session>(
     () => ({
       db,
-      actor: mode === 'cloud' ? account : device,
+      actor: mode === 'cloud' ? account : staff?.id || device,
       cloud: mode === 'cloud',
-      owner: true,
+      owner: !staff,
     }),
-    [db, mode, account],
+    [db, mode, account, staff],
   )
   const pick = (next: Mode) => {
+    setStaff(null)
     setMode(next)
     localStorage.setItem('hardware-mode', next)
     setSwitching(false)
@@ -232,7 +250,7 @@ function App() {
         await db.sync_meta.put({ key: 'initialized', value: '1' })
       }
     }
-    void initialize().catch(error => toast.error(error.message))
+    void initialize().catch((error) => toast.error(error.message))
   }, [db, initializing, locked, mode, session])
   useEffect(() => {
     if (locked || !localStorage.getItem('hardware-pin:' + scope)) return
@@ -259,10 +277,11 @@ function App() {
       setAccount('')
     }
     setUser(null)
+    setStaff(null)
     setLocked(
       mode === 'cloud' || !!localStorage.getItem('hardware-pin:' + scope),
     )
-    setSwitching(true)
+    setSwitching(!staff)
   }
   const lock = () => {
     if (!localStorage.getItem('hardware-pin:' + scope) && mode !== 'cloud') {
@@ -285,7 +304,11 @@ function App() {
         choose={pick}
         switching={switching}
         cancel={() => setSwitching(false)}
-        unlock={() => setLocked(false)}
+        staff={localStaff.filter((row) => !row.data.inactive)}
+        unlock={(account) => {
+          setStaff(account || null)
+          setLocked(false)
+        }}
         signedIn={(u) => {
           setUser(u)
           setAccount(u.id)
@@ -297,7 +320,8 @@ function App() {
     )
   return (
     <Shell
-      key={scope}
+      key={scope + (staff?.id || '')}
+      staff={staff}
       session={session}
       mode={mode}
       user={user}
@@ -317,13 +341,15 @@ function Access({
   cancel,
   unlock,
   signedIn,
+  staff,
 }: {
   mode: Mode
   scope: string
   choose: (m: Mode) => void
   switching: boolean
   cancel: () => void
-  unlock: () => void
+  unlock: (account?: Row) => void
+  staff: Row[]
   signedIn: (u: User) => void
 }) {
   const [busy, setBusy] = useState(false),
@@ -334,9 +360,17 @@ function Access({
     const f = new FormData(e.currentTarget)
     try {
       if (pin) {
-        if (!(await verifyPin(scope, String(f.get('pin')))))
+        const staffId = String(f.get('staff') || '')
+        const selected = staff.find((row) => row.id === staffId)
+        if (staffId && !selected) throw Error('Choose an active staff account.')
+        if (
+          !(await verifyPin(
+            selected ? staffPinScope(scope, selected.id) : scope,
+            String(f.get('pin')),
+          ))
+        )
           throw Error('Incorrect PIN.')
-        unlock()
+        unlock(selected)
       } else
         signedIn(await login(String(f.get('email')), String(f.get('password'))))
     } catch (e) {
@@ -367,6 +401,18 @@ function Access({
           <>
             {hasPin && (
               <form onSubmit={(e) => void submit(e, true)}>
+                {!!staff.length && (
+                  <Field label="Sign in as">
+                    <select name="staff">
+                      <option value="">Owner</option>
+                      {staff.map((row) => (
+                        <option key={row.id} value={row.id}>
+                          {row.data.name}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                )}
                 <Field label="Offline PIN">
                   <input
                     autoFocus
@@ -414,6 +460,7 @@ function Access({
   )
 }
 function Shell({
+  staff,
   session,
   mode,
   user,
@@ -424,6 +471,7 @@ function Shell({
   openDemo,
 }: {
   session: Session
+  staff: Row | null
   mode: Mode
   user: User | null
   scope: string
@@ -471,18 +519,17 @@ function Shell({
   const rows = result || [],
     shop = active(rows, 'settings').find((r) => r.data.ref === 'shop'),
     demo = mode === 'demo'
-  const displayName = user?.user_metadata.full_name?.split(' ')[0] || 'Owner'
+  const role = staff ? staffRoles[staffRole(staff)] : undefined
+  const canVisit = (path: string) => !role || role.paths.includes(path)
+  const displayName =
+    staff?.data.name || user?.user_metadata.full_name?.split(' ')[0] || 'Owner'
   const inventory = useMemo(() => summarizeStock(rows), [rows]),
     alerts = active(rows, 'product').filter(
       (p) =>
         !p.data.inactive &&
         (inventory.get(p.id)?.qty || 0) <= (p.data.min || 0),
     )
-  const resolved = new Set(active(rows, 'cheque_event').map((r) => r.data.ref)),
-    cheques = active(rows, 'payment').filter(
-      (p) => p.data.method === 'Cheque' && !resolved.has(p.id),
-    ),
-    today = shopDay()
+  const today = shopDay()
   const creditAlerts = active(rows, 'customer').filter(
     (r) => r.data.limit && balance(rows, r.id) > r.data.limit,
   )
@@ -573,7 +620,6 @@ function Shell({
   }
   const badges: Record<string, number> = {
     '/products': alerts.length,
-    '/cheques': cheques.length,
     '/sync': pending,
   }
   return (
@@ -605,48 +651,54 @@ function Shell({
               <PanelLeftClose size={17} />
             </button>
           </div>
-          <Link
-            className="primary side-new"
-            to="/sale"
-            onClick={() => setDrawer(false)}
-          >
-            <Plus size={18} />
-            <span>{t('New sale')}</span>
-            <kbd>F2</kbd>
-          </Link>
+          {canVisit('/sale') && (
+            <Link
+              className="primary side-new"
+              to="/sale"
+              onClick={() => setDrawer(false)}
+            >
+              <Plus size={18} />
+              <span>{t('New sale')}</span>
+              <kbd>F2</kbd>
+            </Link>
+          )}
           <nav className="side-nav">
-            {groups.map(([title, items]) => (
-              <section key={title}>
-                <h2>{title}</h2>
-                {items.map(([label, path, Icon]) => (
-                  <NavLink
-                    end={path === '/'}
-                    key={path}
-                    to={path}
-                    title={t(label)}
-                    onClick={() => setDrawer(false)}
-                  >
-                    <Icon size={17} />
-                    <span>{t(label)}</span>
-                    {!!badges[path] && (
-                      <small
-                        className={
-                          'nav-count ' + (path === '/products' ? 'red' : '')
-                        }
+            {groups
+              .filter(([, items]) => items.some(([, path]) => canVisit(path)))
+              .map(([title, items]) => (
+                <section key={title}>
+                  <h2>{title}</h2>
+                  {items
+                    .filter(([, path]) => canVisit(path))
+                    .map(([label, path, Icon]) => (
+                      <NavLink
+                        end={path === '/'}
+                        key={path}
+                        to={path}
+                        title={t(label)}
+                        onClick={() => setDrawer(false)}
                       >
-                        {badges[path]}
-                      </small>
-                    )}
-                  </NavLink>
-                ))}
-              </section>
-            ))}
+                        <Icon size={17} />
+                        <span>{t(label)}</span>
+                        {!!badges[path] && (
+                          <small
+                            className={
+                              'nav-count ' + (path === '/products' ? 'red' : '')
+                            }
+                          >
+                            {badges[path]}
+                          </small>
+                        )}
+                      </NavLink>
+                    ))}
+                </section>
+              ))}
           </nav>
           <button className="side-user" onClick={() => setProfile(true)}>
             <span className="avatar">{displayName[0]}</span>
             <span>
               <b>{displayName}</b>
-              <small>Owner account</small>
+              <small>{role?.label || 'Owner account'}</small>
             </span>
             <ChevronsUpDown size={15} />
           </button>
@@ -669,6 +721,7 @@ function Shell({
               className="global-search"
               aria-label="Search workspace"
               onClick={() => setPalette(true)}
+              disabled={!canVisit('/sale')}
             >
               <Search size={17} />
               <span>Search products, customers, invoices…</span>
@@ -724,12 +777,10 @@ function Shell({
                 title="Notifications"
                 aria-label="Notifications"
                 onClick={() => setNotifications(true)}
+                disabled={!session.owner}
               >
                 <Bell size={18} />
-                {alerts.length +
-                  cheques.length +
-                  creditAlerts.length +
-                  Number(syncError) >
+                {alerts.length + creditAlerts.length + Number(syncError) >
                   0 && <i />}
               </button>
               <button
@@ -748,9 +799,11 @@ function Shell({
                   <span className="demo-dot" /> Demo workspace{' '}
                   <span className="demo-hint">· Sample records</span>
                 </span>
-                <button onClick={changeWorkspace}>
-                  Switch workspace <ChevronDown size={14} />
-                </button>
+                {session.owner && (
+                  <button onClick={changeWorkspace}>
+                    Switch workspace <ChevronDown size={14} />
+                  </button>
+                )}
               </div>
             )}
             {loadingError ? (
@@ -774,126 +827,139 @@ function Shell({
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.22 }}
               >
-                <Routes>
-                  <Route path="/guide" element={<Guide />} />
-                  <Route
-                    path="/"
-                    element={
-                      <Overview
-                        rows={rows}
-                        owner={session.owner}
-                        name={displayName}
-                      />
-                    }
-                  />
-                  <Route
-                    path="/sale"
-                    element={
-                      <SaleRoute
-                        key={location.search}
-                        rows={rows}
-                        session={session}
-                      />
-                    }
-                  />
-                  <Route
-                    path="/slips"
-                    element={<Documents rows={rows} session={session} />}
-                  />
-                  <Route
-                    path="/quotes"
-                    element={<Documents rows={rows} session={session} quotes />}
-                  />
-                  <Route
-                    path="/products"
-                    element={<Inventory rows={rows} session={session} />}
-                  />
-                  <Route
-                    path="/movements"
-                    element={<Movements rows={rows} />}
-                  />
-                  <Route
-                    path="/purchases"
-                    element={
-                      <Checkout
-                        key={location.search}
-                        rows={rows}
-                        session={session}
-                        mode="purchase"
-                      />
-                    }
-                  />
-                  <Route
-                    path="/suppliers"
-                    element={
-                      <Parties rows={rows} session={session} kind="supplier" />
-                    }
-                  />
-                  <Route
-                    path="/rates"
-                    element={<Rates rows={rows} session={session} />}
-                  />
-                  <Route
-                    path="/khata"
-                    element={
-                      <Parties
-                        rows={rows}
-                        session={session}
-                        kind="customer"
-                        khata
-                      />
-                    }
-                  />
-                  <Route
-                    path="/customers"
-                    element={
-                      <Parties rows={rows} session={session} kind="customer" />
-                    }
-                  />
-                  <Route
-                    path="/cheques"
-                    element={<Cheques rows={rows} session={session} />}
-                  />
-                  <Route
-                    path="/expenses"
-                    element={<Expenses rows={rows} session={session} />}
-                  />
-                  <Route
-                    path="/cash"
-                    element={<CashBook rows={rows} session={session} />}
-                  />
-                  <Route
-                    path="/reports/:report?"
-                    element={<Reports rows={rows} />}
-                  />
-                  <Route path="/activity" element={<Activity rows={rows} />} />
-                  <Route
-                    path="/settings"
-                    element={
-                      <Settings
-                        rows={rows}
-                        session={session}
-                        theme={theme}
-                        changeTheme={chooseTheme}
-                        scope={scope}
-                        language={lang}
-                        changeLanguage={chooseLanguage}
-                        openDemo={openDemo}
-                      />
-                    }
-                  />
-                  <Route
-                    path="/sync"
-                    element={
-                      <Synchronization
-                        session={session}
-                        online={online}
-                        status={status}
-                      />
-                    }
-                  />
-                  <Route path="*" element={<Navigate to="/" replace />} />
-                </Routes>
+                {canVisit(location.pathname) ? (
+                  <Routes>
+                    <Route path="/guide" element={<Guide />} />
+                    <Route
+                      path="/"
+                      element={
+                        <Overview
+                          rows={rows}
+                          owner={session.owner}
+                          name={displayName}
+                        />
+                      }
+                    />
+                    <Route
+                      path="/sale"
+                      element={
+                        <SaleRoute
+                          key={location.search}
+                          rows={rows}
+                          session={session}
+                        />
+                      }
+                    />
+                    <Route
+                      path="/slips"
+                      element={<Documents rows={rows} session={session} />}
+                    />
+                    <Route
+                      path="/quotes"
+                      element={
+                        <Documents rows={rows} session={session} quotes />
+                      }
+                    />
+                    <Route
+                      path="/products"
+                      element={<Inventory rows={rows} session={session} />}
+                    />
+                    <Route
+                      path="/movements"
+                      element={<Movements rows={rows} />}
+                    />
+                    <Route
+                      path="/purchases"
+                      element={
+                        <Checkout
+                          key={location.search}
+                          rows={rows}
+                          session={session}
+                          mode="purchase"
+                        />
+                      }
+                    />
+                    <Route
+                      path="/suppliers"
+                      element={
+                        <Parties
+                          rows={rows}
+                          session={session}
+                          kind="supplier"
+                        />
+                      }
+                    />
+                    <Route
+                      path="/rates"
+                      element={<Rates rows={rows} session={session} />}
+                    />
+                    <Route
+                      path="/khata"
+                      element={
+                        <Parties
+                          rows={rows}
+                          session={session}
+                          kind="customer"
+                          khata
+                        />
+                      }
+                    />
+                    <Route
+                      path="/customers"
+                      element={
+                        <Parties
+                          rows={rows}
+                          session={session}
+                          kind="customer"
+                        />
+                      }
+                    />
+                    <Route
+                      path="/expenses"
+                      element={<Expenses rows={rows} session={session} />}
+                    />
+                    <Route
+                      path="/cash"
+                      element={<CashBook rows={rows} session={session} />}
+                    />
+                    <Route
+                      path="/reports/:report?"
+                      element={<Reports rows={rows} />}
+                    />
+                    <Route
+                      path="/activity"
+                      element={<Activity rows={rows} />}
+                    />
+                    <Route
+                      path="/settings"
+                      element={
+                        <Settings
+                          rows={rows}
+                          session={session}
+                          theme={theme}
+                          changeTheme={chooseTheme}
+                          scope={scope}
+                          language={lang}
+                          changeLanguage={chooseLanguage}
+                          openDemo={openDemo}
+                        />
+                      }
+                    />
+                    <Route
+                      path="/sync"
+                      element={
+                        <Synchronization
+                          session={session}
+                          online={online}
+                          status={status}
+                        />
+                      }
+                    />
+                    <Route path="*" element={<Navigate to="/" replace />} />
+                  </Routes>
+                ) : (
+                  <Navigate to={role!.paths[0]} replace />
+                )}
               </motion.div>
             )}
             <div className="workflow-host" ref={setWorkflowHost} />
@@ -905,29 +971,36 @@ function Shell({
             ['New sale', '/sale', ShoppingCart],
             ['Products', '/products', Package],
             ['Khata', '/khata', BookOpen],
-          ].map(([label, path, Icon]) => {
-            const TabIcon = Icon as typeof Package
-            return (
-              <NavLink key={String(path)} end={path === '/'} to={String(path)}>
-                <TabIcon size={19} />
-                {t(String(label))}
-              </NavLink>
-            )
-          })}
+          ]
+            .filter(([, path]) => canVisit(String(path)))
+            .map(([label, path, Icon]) => {
+              const TabIcon = Icon as typeof Package
+              return (
+                <NavLink
+                  key={String(path)}
+                  end={path === '/'}
+                  to={String(path)}
+                >
+                  <TabIcon size={19} />
+                  {t(String(label))}
+                </NavLink>
+              )
+            })}
           <button onClick={() => setDrawer(true)}>
             <Menu size={19} /> More
           </button>
         </nav>
         <AnimatePresence>
-          {palette && (
+          {palette && canVisit('/sale') && (
             <Palette
+              allowed={role?.paths}
               rows={rows}
               close={() => setPalette(false)}
               navigate={nav}
             />
           )}
         </AnimatePresence>
-        {notifications && (
+        {notifications && session.owner && (
           <WorkflowPage
             title="Notifications"
             close={() => setNotifications(false)}
@@ -936,11 +1009,6 @@ function Shell({
               {alerts.length > 0 && (
                 <Link to="/products" onClick={() => setNotifications(false)}>
                   {alerts.length} products at or below minimum stock
-                </Link>
-              )}
-              {cheques.some((c) => c.data.due && c.data.due <= today) && (
-                <Link to="/cheques" onClick={() => setNotifications(false)}>
-                  Cheques need attention
                 </Link>
               )}
               {creditAlerts.length > 0 && (
@@ -953,12 +1021,9 @@ function Shell({
                   Synchronization failure
                 </Link>
               )}
-              {!alerts.length &&
-                !creditAlerts.length &&
-                !syncError &&
-                !cheques.some((c) => c.data.due && c.data.due <= today) && (
-                  <p>You’re all caught up.</p>
-                )}
+              {!alerts.length && !creditAlerts.length && !syncError && (
+                <p>You’re all caught up.</p>
+              )}
             </div>
           </WorkflowPage>
         )}
@@ -981,9 +1046,11 @@ function Shell({
               >
                 <Sun size={16} /> Theme
               </Button>
-              <Button onClick={changeWorkspace}>
-                <Cloud size={16} /> Switch workspace
-              </Button>
+              {session.owner && (
+                <Button onClick={changeWorkspace}>
+                  <Cloud size={16} /> Switch workspace
+                </Button>
+              )}
               <Button onClick={signOut}>
                 <LogOut size={16} /> Log out
               </Button>
@@ -1005,12 +1072,14 @@ function SaleRoute({ rows, session }: { rows: Row[]; session: Session }) {
   )
 }
 function Palette({
+  allowed,
   rows,
   close,
   navigate,
 }: {
   rows: Row[]
   close: () => void
+  allowed?: string[]
   navigate: (path: string) => void
 }) {
   const [query, set] = useState(''),
@@ -1018,6 +1087,7 @@ function Palette({
       JSON.parse(localStorage.getItem('hardware-recent-search') || '[]'),
     )
   const open = (path: string) => {
+    if (allowed && !allowed.includes(path.split('?')[0])) return
     if (query.trim())
       localStorage.setItem(
         'hardware-recent-search',
@@ -1050,6 +1120,7 @@ function Palette({
           )}
           <Command.Group heading="Actions">
             {navItems
+              .filter(([, path]) => !allowed || allowed.includes(path))
               .filter(([l]) => matches(query, l))
               .slice(0, 8)
               .map(([label, path, Icon]) => (

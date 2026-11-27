@@ -73,11 +73,6 @@ const sections = [
         'Add the customer’s name, phone, type, opening balance and credit limit. Choose Contractor for wholesale rates. Open the account to see invoices, payments and the ledger.',
       ],
       [
-        'Cheques',
-        '/cheques',
-        'Record a cheque number and due date when entering the payment. In this tab choose Clear once settled or Bounce to reverse the payment on the account.',
-      ],
-      [
         'Expenses',
         '/expenses',
         'Select Add expense, choose a category and payment method, then enter the amount, date and note. Cash expenses appear in the cash book.',

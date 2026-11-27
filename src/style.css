@@ -1813,3 +1813,8 @@ dialog .metrics {
 .khata-ledger-products li + li {
   margin-top: 6px;
 }
+
+.report-card-value {
+  font-size: 1.35rem;
+  color: var(--text);
+}

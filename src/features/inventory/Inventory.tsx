@@ -1,3 +1,4 @@
+import { WeekFilter } from '../reports/WeekFilter'
 import { categorySubcategories, subcategoryName } from './catalog'
 import { useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
@@ -805,10 +806,12 @@ function ProductEditor({
 }
 export function Movements({ rows }: { rows: Row[] }) {
   const [query, set] = useState('')
+  const [day, setDay] = useState('')
   const products = new Map(
     active(rows, 'product').map((p) => [p.id, p.data.name]),
   )
   const data = active(rows, 'movement')
+    .filter((row) => !day || row.data.date === day)
     .filter((r) =>
       matches(
         query,
@@ -825,6 +828,7 @@ export function Movements({ rows }: { rows: Row[] }) {
         subtitle="Review every stock entry by material and reference."
       />
       <Panel title="Movement history">
+        <WeekFilter selected={day} setSelected={setDay} />
         <div className="toolbar">
           <input
             placeholder="Search material or movement"

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import {
   BarChart3,
   Boxes,
@@ -45,7 +45,7 @@ import {
   Print,
 } from '../../components/ui'
 import { cost, gross, signed, within } from './Overview'
-import { shift } from './dates'
+import { WeekFilter } from './WeekFilter'
 const reports = [
   ['sales', 'Sales', 'Sales from your invoice and return register.', BarChart3],
   [
@@ -95,10 +95,13 @@ const reports = [
   ],
 ] as const
 export function Reports({ rows }: { rows: Row[] }) {
+  const [params] = useSearchParams()
+  const initialDay = params.get('day') || ''
+  const [day, setDay] = useState(initialDay)
   const { report } = useParams(),
     today = shopDay(),
-    [from, setFrom] = useState(shift(today, -29)),
-    [to, setTo] = useState(today),
+    [from, setFrom] = useState(initialDay),
+    [to, setTo] = useState(initialDay),
     [group, setGroup] = useState('Day'),
     [query, setQuery] = useState(''),
     [printing, setPrinting] = useState(false)
@@ -244,7 +247,96 @@ export function Reports({ rows }: { rows: Row[] }) {
       stats = [['Total', sorted.reduce((n, r) => n + r.value, 0)]]
     }
   }
-  if (!current)
+  const updateDay = (date: string) => {
+    setDay(date)
+    setFrom(date)
+    setTo(date)
+  }
+  if (!current) {
+    const salesTotal = sale.reduce((total, row) => total + gross(row), 0)
+    const expenseTotal = outflow.reduce(
+      (total, row) => total + (row.data.amount || 0),
+      0,
+    )
+    const totals: Record<string, [string, string]> = {
+      sales: [money(salesTotal), 'Net sales'],
+      profit: [
+        money(
+          salesTotal -
+            sale.reduce((total, row) => total + cost(row), 0) -
+            expenseTotal,
+        ),
+        'Net profit',
+      ],
+      'product-profit': [
+        money(salesTotal - sale.reduce((total, row) => total + cost(row), 0)),
+        'Gross profit',
+      ],
+      expenses: [money(expenseTotal), 'Operating expenses'],
+      purchases: [
+        money(
+          rows
+            .filter(
+              (r) =>
+                !r.deleted_at &&
+                ['purchase', 'purchase_return'].includes(r.kind) &&
+                within(r, from, to),
+            )
+            .reduce((total, row) => total + gross(row), 0),
+        ),
+        'Net purchases',
+      ],
+      stock: [
+        money(
+          [...inventory.values()].reduce(
+            (total, item) => total + item.value,
+            0,
+          ),
+        ),
+        'Current stock value',
+      ],
+      low: [
+        String(
+          products.filter(
+            (p) =>
+              !p.data.inactive &&
+              (inventory.get(p.id)?.qty || 0) <= (p.data.min || 0),
+          ).length,
+        ),
+        'Products at or below minimum',
+      ],
+      balances: [
+        money(
+          active(rows, 'customer').reduce(
+            (total, row) => total + Math.max(0, balance(rows, row.id)),
+            0,
+          ),
+        ),
+        'Currently owed by customers',
+      ],
+      'top-products': [
+        String(
+          new Set(
+            sale.flatMap(
+              (row) => row.data.lines?.map((line) => line.product) || [],
+            ),
+          ).size,
+        ),
+        'Products on sales and returns',
+      ],
+      'top-customers': [
+        String(
+          new Set(sale.map((row) => row.data.customer).filter(Boolean)).size,
+        ),
+        'Named customers on sales and returns',
+      ],
+      closing: [
+        String(
+          active(rows, 'close').filter((row) => within(row, from, to)).length,
+        ),
+        'Saved day closes',
+      ],
+    }
     return (
       <>
         <Page
@@ -258,25 +350,42 @@ export function Reports({ rows }: { rows: Row[] }) {
             onChange={setQuery}
           />
         </div>
+        <Panel title="Reporting period">
+          <WeekFilter selected={day} setSelected={updateDay} />
+          <p>
+            {day
+              ? dayLabel(day)
+              : from && to
+                ? dayLabel(from) + ' to ' + dayLabel(to)
+                : 'All transaction dates'}
+          </p>
+        </Panel>
         <div className="report-grid">
           {reports
             .filter(([, name, desc]) => matches(query, name, desc))
             .map(([id, name, desc, Icon]) => (
               <Link
                 className="panel report-tile"
-                to={'/reports/' + id}
+                to={
+                  '/reports/' +
+                  id +
+                  (day ? '?day=' + day : !from && !to ? '?period=all' : '')
+                }
                 key={id}
               >
                 <span className="avatar">
                   <Icon size={20} />
                 </span>
                 <h2>{name}</h2>
+                <strong className="report-card-value">{totals[id][0]}</strong>
+                <small>{totals[id][1]}</small>
                 <p>{desc}</p>
               </Link>
             ))}
         </div>
       </>
     )
+  }
   const filtered = data.filter((row) => matches(query, ...row.map(String)))
   const display = filtered.map((r) =>
     r.map((c, i) =>
@@ -324,6 +433,9 @@ export function Reports({ rows }: { rows: Row[] }) {
         }
       />
       <Panel title="Filters">
+        {!['stock', 'low', 'balances'].includes(report || '') && (
+          <WeekFilter selected={day} setSelected={updateDay} />
+        )}
         <div className="toolbar">
           <SearchInput
             label="Search report rows"
@@ -335,6 +447,7 @@ export function Reports({ rows }: { rows: Row[] }) {
               from={from}
               to={to}
               change={(a, b) => {
+                setDay('')
                 setFrom(a)
                 setTo(b)
               }}

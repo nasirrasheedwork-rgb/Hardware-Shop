@@ -68,7 +68,9 @@ export function Checkout({
     [other, setOther] = useState((initial?.data.other || 0) / 100),
     [discount, setDiscount] = useState((initial?.data.discount || 0) / 100),
     [percent, setPercent] = useState(false)
-  const paymentMethods = availableMethods(rows)
+  const paymentMethods = availableMethods(rows).filter(
+    (method) => method !== 'Cheque',
+  )
   const accounts = banks(rows)
   const [bank, setBank] = useState('')
   const [secondBank, setSecondBank] = useState('')

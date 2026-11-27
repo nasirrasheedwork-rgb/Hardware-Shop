@@ -1,4 +1,5 @@
 import { Documents } from '../sales/Documents'
+import { shift } from '../reports/dates'
 import { WeekFilter } from '../reports/WeekFilter'
 import {
   banks,
@@ -92,6 +93,7 @@ export function Parties({
     [from, setFrom] = useState(''),
     [to, setTo] = useState(''),
     [view, setView] = useState('Ledger'),
+    [purchaseDay, setPurchaseDay] = useState(''),
     [agingDate, setAgingDate] = useState(''),
     [accountQuery, setAccountQuery] = useState(''),
     [printing, setPrinting] = useState(false)
@@ -143,8 +145,17 @@ export function Parties({
       aging.reduce((sum, row) => sum + row.totals[i], 0),
     ),
     agingSum = agingTotals.reduce((a, b) => a + b, 0)
-  const filtered = all.filter((p) =>
-      matches(query, p.data.name, p.data.phone, p.data.partyType),
+  const tradeDates = new Set(
+    active(rows, (khata ? tab : kind) === 'supplier' ? 'purchase' : 'sale')
+      .filter(
+        (row) => row.data.status !== 'Voided' && row.data.date === purchaseDay,
+      )
+      .map((row) => row.data.customer || row.data.supplier),
+  )
+  const filtered = all.filter(
+      (p) =>
+        (!purchaseDay || tradeDates.has(p.id)) &&
+        matches(query, p.data.name, p.data.phone, p.data.partyType),
     ),
     ledgerRows = active(rows, 'ledger')
       .filter((r) => r.data.party === party?.id)
@@ -395,6 +406,7 @@ export function Parties({
             onChange={(e) => set(e.target.value)}
           />
         </div>
+        <WeekFilter selected={purchaseDay} setSelected={setPurchaseDay} />
         <GridTable
           head={[
             'Name',
@@ -756,7 +768,9 @@ export function Parties({
             key={party?.id || 'choose-account'}
             rows={all}
             records={rows}
-            paymentMethods={availableMethods(rows)}
+            paymentMethods={availableMethods(rows).filter(
+              (method) => method !== 'Cheque',
+            )}
             party={party?.id}
             initialInvoice={params.get('invoice') || undefined}
             session={session}
@@ -1075,6 +1089,7 @@ export function Cheques({ rows, session }: { rows: Row[]; session: Session }) {
 export function Expenses({ rows, session }: { rows: Row[]; session: Session }) {
   const [params] = useSearchParams()
   const [query, setQuery] = useState('')
+  const [day, setDay] = useState('')
   const [expenseMethod, setExpenseMethod] = useState('Cash')
   const [add, set] = useState(params.get('action') === 'add'),
     [from, setFrom] = useState(''),
@@ -1085,6 +1100,7 @@ export function Expenses({ rows, session }: { rows: Row[]; session: Session }) {
       ?.data.note?.split('\n')
       .filter(Boolean) || expenses
   const data = active(rows, 'expense')
+    .filter((row) => !day || row.data.date === day)
     .filter((r) => matches(query, r.data.name, r.data.note, r.data.method))
     .filter(
       (r) =>
@@ -1158,10 +1174,19 @@ export function Expenses({ rows, session }: { rows: Row[]; session: Session }) {
             onChange={setQuery}
           />
         </div>
+        <WeekFilter
+          selected={day}
+          setSelected={(date) => {
+            setDay(date)
+            setFrom('')
+            setTo('')
+          }}
+        />
         <DateFilter
           from={from}
           to={to}
           change={(a, b) => {
+            setDay('')
             setFrom(a)
             setTo(b)
           }}
@@ -1212,6 +1237,7 @@ export function Expenses({ rows, session }: { rows: Row[]; session: Session }) {
                   onChange={(event) => setExpenseMethod(event.target.value)}
                 >
                   {availableMethods(rows)
+                    .filter((method) => method !== 'Cheque')
                     .filter((m) => m !== 'Credit' && m !== 'Cheque')
                     .map((m) => (
                       <option key={m}>{m}</option>
@@ -1246,6 +1272,7 @@ export function CashBook({ rows, session }: { rows: Row[]; session: Session }) {
   const [date, setDate] = useState(shopDay()),
     [count, setCount] = useState(''),
     [note, setNote] = useState('')
+  const openingCash = cashTotal(rows, shift(date, -1))
   const expected = cashTotal(rows, date),
     counted = paisa(Number(count))
   const entries = rows
@@ -1307,7 +1334,7 @@ export function CashBook({ rows, session }: { rows: Row[]; session: Session }) {
               type="date"
               value={date}
               onChange={(e) => {
-                setDate(e.target.value)
+                setDate(e.target.value || shopDay())
                 setCount('')
                 setNote('')
               }}
@@ -1317,6 +1344,10 @@ export function CashBook({ rows, session }: { rows: Row[]; session: Session }) {
       />
       <div className="two">
         <Panel title="Cash timeline">
+          <p>
+            Physical cash received and paid out on the selected business date.
+            Bank transfers and unpaid Udhar do not move cash.
+          </p>
           <div className="toolbar">
             <SearchInput
               label="Search cash entries"
@@ -1337,8 +1368,21 @@ export function CashBook({ rows, session }: { rows: Row[]; session: Session }) {
           />
         </Panel>
         <Panel title="Day close">
+          <p>
+            Expected cash is the recorded cash balance through this date. Count
+            the cash in the drawer, enter it below, and save the difference with
+            a note.
+          </p>
           <form onSubmit={close}>
             <div className="totals">
+              <div>
+                <span>Opening cash</span>
+                <b>{money(openingCash)}</b>
+              </div>
+              <div>
+                <span>Net cash movement today</span>
+                <b>{money(expected - openingCash)}</b>
+              </div>
               <div>
                 <span>Expected cash</span>
                 <b>{money(expected)}</b>

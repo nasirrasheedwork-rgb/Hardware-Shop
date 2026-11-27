@@ -9,7 +9,7 @@ test('shop guide opens every tab and dashboard shortcuts open forms', async ({
     page.getByRole('heading', { name: 'Shop guide', exact: true }),
   ).toBeVisible()
   const links = await page.locator('.guide-list a').all()
-  expect(links).toHaveLength(18)
+  expect(links).toHaveLength(17)
   const routes = await Promise.all(
     links.map((link) => link.getAttribute('href')),
   )

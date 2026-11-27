@@ -1,6 +1,7 @@
 import { receivablesAging } from '../money/aging'
 import { createPortal } from 'react-dom'
 import type { ReactNode } from 'react'
+import { WeekFilter } from '../reports/WeekFilter'
 import { invoiceDue } from '../../lib/db/banks'
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -54,6 +55,7 @@ export function Documents({
     nav = useNavigate(),
     [query, setQuery] = useState(''),
     [type, setType] = useState(quotes ? 'quotation' : params.get('type') || ''),
+    [day, setDay] = useState(''),
     [from, setFrom] = useState(''),
     [to, setTo] = useState(''),
     [printing, setPrinting] = useState(''),
@@ -94,6 +96,7 @@ export function Documents({
           ]),
           docLabels[r.kind],
         ) &&
+        (!day || r.data.date === day) &&
         (!from || (r.data.date || '') >= from) &&
         (!to || (r.data.date || '') <= to),
     )
@@ -342,6 +345,7 @@ export function Documents({
               {!quotes && (
                 <Button
                   onClick={() => {
+                    setDay('')
                     const date = from === today && to === today ? '' : today
                     setFrom(date)
                     setTo(date)
@@ -354,11 +358,20 @@ export function Documents({
                 from={from}
                 to={to}
                 change={(a, b) => {
+                  setDay('')
                   setFrom(a)
                   setTo(b)
                 }}
               />
             </div>
+            <WeekFilter
+              selected={day}
+              setSelected={(date) => {
+                setDay(date)
+                setFrom('')
+                setTo('')
+              }}
+            />
             <GridTable
               head={[
                 'Reference',
