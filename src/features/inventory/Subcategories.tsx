@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
-import { Button, Field, GridTable, WorkflowPage } from '../../components/ui'
+import { Button, Field, GridTable, SidePanel } from '../../components/ui'
 import { active, uid, type Row } from '../../lib/db'
 import { commit, type Session } from '../sales/transactions'
 import { categorySubcategories } from './catalog'
@@ -95,7 +95,7 @@ export function Subcategories({
         ])}
       />
       {editor !== null && (
-        <WorkflowPage
+        <SidePanel
           title={editing ? 'Edit subcategory' : 'Add subcategory'}
           close={() => setEditor(null)}
         >
@@ -115,7 +115,7 @@ export function Subcategories({
               Save subcategory
             </button>
           </form>
-        </WorkflowPage>
+        </SidePanel>
       )}
     </>
   )

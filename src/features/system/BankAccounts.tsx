@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
-import { Button, Field, GridTable, WorkflowPage } from '../../components/ui'
+import { Button, Field, GridTable, SidePanel } from '../../components/ui'
 import { banks } from '../../lib/db/banks'
 import { money, paisa, type Row } from '../../lib/db'
 import { commit, type Session } from '../sales/transactions'
@@ -76,7 +76,7 @@ export function BankAccounts({
         empty="Add a bank account to track deposits and withdrawals."
       />
       {editing !== null && (
-        <WorkflowPage
+        <SidePanel
           title={selected ? 'Edit bank account' : 'Add bank account'}
           close={() => setEditing(null)}
         >
@@ -99,7 +99,7 @@ export function BankAccounts({
               Save bank account
             </button>
           </form>
-        </WorkflowPage>
+        </SidePanel>
       )}
     </>
   )

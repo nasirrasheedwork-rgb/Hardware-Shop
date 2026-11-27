@@ -28,10 +28,13 @@ test('offline credit sale, receipt, purchase and expense persist on reload', asy
     .getByRole('button', { name: 'Credit (Udhar)', exact: true })
     .click()
   await page.keyboard.press('F8')
-  await expect(page.locator('.workflow-page:visible')).toContainText(
-    'Ahmed Builders',
-  )
-  await page.getByRole('button', { name: 'Back', exact: true }).click()
+  await expect(
+    page.locator('.workflow-page:visible, dialog:modal'),
+  ).toContainText('Ahmed Builders')
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Close', exact: true })
+    .click()
   await page.getByRole('link', { name: 'Khata and payments' }).click()
   await page
     .getByRole('row')
@@ -43,7 +46,7 @@ test('offline credit sale, receipt, purchase and expense persist on reload', asy
     })
     .getByRole('button', { name: 'Payment', exact: true })
     .click()
-  const payment = page.locator('.workflow-page:visible')
+  const payment = page.getByRole('dialog', { name: 'Record payment' })
   await expect(
     payment.getByText('Ahmed Builders (Demo)', { exact: true }),
   ).toBeVisible()
@@ -81,13 +84,16 @@ test('offline credit sale, receipt, purchase and expense persist on reload', asy
     .first()
     .selectOption({ label: 'Al Noor Materials (Demo)' })
   await page.keyboard.press('F8')
-  await expect(page.locator('.workflow-page:visible')).toContainText(
-    'Al Noor Materials',
-  )
-  await page.getByRole('button', { name: 'Back', exact: true }).click()
+  await expect(
+    page.locator('.workflow-page:visible, dialog:modal'),
+  ).toContainText('Al Noor Materials')
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Close', exact: true })
+    .click()
   await page.getByRole('link', { name: 'Expenses', exact: true }).click()
   await page.getByRole('button', { name: 'Add expense', exact: true }).click()
-  const expense = page.locator('.workflow-page:visible')
+  const expense = page.locator('.workflow-page:visible, dialog:modal')
   await expense.getByLabel('Amount').fill('100')
   await expense.getByLabel('Note').fill('Offline repair')
   await expense.getByRole('button', { name: 'Save expense' }).click()

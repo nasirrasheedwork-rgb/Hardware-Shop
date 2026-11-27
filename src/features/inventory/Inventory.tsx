@@ -34,7 +34,7 @@ import {
   Empty,
   Field,
   GridTable,
-  WorkflowPage,
+  SidePanel,
   SearchInput,
   Page,
   Panel,
@@ -367,7 +367,7 @@ export function Inventory({
         )}
       </Panel>
       {selected && !adjust && edit === null && (
-        <WorkflowPage
+        <SidePanel
           title={selected.data.name || 'Product'}
           close={() => setDetail('')}
         >
@@ -473,7 +473,7 @@ export function Inventory({
                 m.data.qty,
               ])}
           />
-        </WorkflowPage>
+        </SidePanel>
       )}
       {edit !== null && (
         <ProductEditor
@@ -485,7 +485,7 @@ export function Inventory({
         />
       )}
       {adjust && (
-        <WorkflowPage title="Stock adjustment" close={() => setAdjust(false)}>
+        <SidePanel title="Stock adjustment" close={() => setAdjust(false)}>
           <form onSubmit={configure}>
             <Field label={'Change in ' + selected?.data.unit}>
               <input name="qty" type="number" step="any" required />
@@ -504,7 +504,7 @@ export function Inventory({
             </Field>
             <button className="primary">Save adjustment</button>
           </form>
-        </WorkflowPage>
+        </SidePanel>
       )}
     </>
   )
@@ -641,7 +641,7 @@ function ProductEditor({
     }
   }
   return (
-    <WorkflowPage title={row ? 'Edit product' : 'Add product'} close={close}>
+    <SidePanel title={row ? 'Edit product' : 'Add product'} close={close}>
       <form onSubmit={save}>
         <div className="form-grid">
           <Field label="Name">
@@ -801,7 +801,7 @@ function ProductEditor({
           </button>
         </div>
       </form>
-    </WorkflowPage>
+    </SidePanel>
   )
 }
 export function Movements({ rows }: { rows: Row[] }) {

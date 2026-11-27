@@ -1,6 +1,12 @@
-﻿import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
-import { Button, Field, GridTable } from '../../components/ui'
+import {
+  Button,
+  Field,
+  GridTable,
+  SidePanel,
+  SecretInput,
+} from '../../components/ui'
 import { active, uid, type Row } from '../../lib/db'
 import { savePin } from '../../lib/sync'
 import { commit, type Session } from '../sales/transactions'
@@ -53,34 +59,6 @@ export function staffAccess(row: Row) {
   }
 }
 
-function StaffPanel({
-  title,
-  close,
-  children,
-}: {
-  title: string
-  close: () => void
-  children: React.ReactNode
-}) {
-  const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    ref.current?.showModal()
-  }, [])
-  return (
-    <dialog
-      ref={ref}
-      className="staff-editor"
-      aria-labelledby="staff-editor-title"
-      onCancel={close}
-    >
-      <header>
-        <h2 id="staff-editor-title">{title}</h2>
-        <Button onClick={close}>Close</Button>
-      </header>
-      {children}
-    </dialog>
-  )
-}
 export const staffAccounts = (rows: Row[]) =>
   active(rows, 'settings').filter((row) => row.data.ref === 'staff')
 export const staffPinScope = (scope: string, id: string) =>
@@ -98,10 +76,26 @@ export function StaffManagement({
   scope: string
 }) {
   const [editing, setEditing] = useState<string | null>(null)
+  const [checked, setChecked] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
   const accounts = staffAccounts(rows)
   const current = accounts.find((row) => row.id === editing)
   const hasOwnerPin = !!localStorage.getItem('hardware-pin:' + scope)
+  function openEditor(account?: Row) {
+    setChecked(
+      account
+        ? permissions
+            .filter((permission) =>
+              permission.paths.every((path) =>
+                staffAccess(account).paths.includes(path),
+              ),
+            )
+            .map((permission) => permission.id)
+        : [],
+    )
+    setEditing(account?.id || '')
+  }
+
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!session.owner || session.cloud || !hasOwnerPin || saving) return
@@ -154,7 +148,7 @@ export function StaffManagement({
         Name each role and select its permissions. Use the account menu to lock
         the workspace and sign in as staff.
       </p>
-      <Button primary onClick={() => setEditing('')}>
+      <Button primary onClick={() => openEditor()}>
         Add staff account
       </Button>
       <GridTable
@@ -163,14 +157,12 @@ export function StaffManagement({
           row.data.name,
           staffAccess(row).label,
           row.data.inactive ? 'Inactive' : 'Active',
-          <Button onClick={() => setEditing(row.id)}>
-            Edit {row.data.name}
-          </Button>,
+          <Button onClick={() => openEditor(row)}>Edit {row.data.name}</Button>,
         ])}
         empty="No staff accounts yet."
       />
       {editing !== null && (
-        <StaffPanel
+        <SidePanel
           title={current ? 'Edit staff account' : 'Add staff account'}
           close={() => setEditing(null)}
         >
@@ -188,15 +180,31 @@ export function StaffManagement({
             </Field>
             <fieldset className="staff-permissions">
               <legend>Permissions</legend>
+              <label className="check">
+                <input
+                  type="checkbox"
+                  checked={checked.length === permissions.length}
+                  onChange={(event) =>
+                    setChecked(
+                      event.target.checked
+                        ? permissions.map((permission) => permission.id)
+                        : [],
+                    )
+                  }
+                />
+                Select all permissions
+              </label>
               {permissions.map((permission) => (
                 <label key={permission.id} className="check">
                   <input
                     type="checkbox"
                     name={permission.id}
-                    defaultChecked={
-                      !!current &&
-                      permission.paths.every((path) =>
-                        staffAccess(current).paths.includes(path),
+                    checked={checked.includes(permission.id)}
+                    onChange={(event) =>
+                      setChecked((current) =>
+                        event.target.checked
+                          ? [...current, permission.id]
+                          : current.filter((id) => id !== permission.id),
                       )
                     }
                   />
@@ -205,9 +213,8 @@ export function StaffManagement({
               ))}
             </fieldset>
             <Field label={current ? 'New PIN (optional)' : 'Staff PIN'}>
-              <input
+              <SecretInput
                 name="pin"
-                type="password"
                 inputMode="numeric"
                 pattern="[0-9]{4,6}"
                 required={!current}
@@ -225,7 +232,7 @@ export function StaffManagement({
               Save staff account
             </button>
           </form>
-        </StaffPanel>
+        </SidePanel>
       )}
     </>
   )

@@ -1,12 +1,15 @@
 import {
   createContext,
+  useId,
+  useState,
+  type ComponentProps,
   useContext,
   useEffect,
   useRef,
   type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowLeft, PackageOpen, Search } from 'lucide-react'
+import { ArrowLeft, PackageOpen, Search, Eye, EyeOff } from 'lucide-react'
 import { dayLabel, money, shopDay, type Row } from '../../lib/db'
 export function SearchInput({
   label,
@@ -155,6 +158,60 @@ export function WorkflowPage({
     host,
   )
 }
+export function SidePanel({
+  title,
+  children,
+  close,
+}: {
+  title: string
+  children: ReactNode
+  close: () => void
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  const id = useId()
+  useEffect(() => {
+    ref.current?.showModal()
+  }, [])
+  return createPortal(
+    <dialog
+      ref={ref}
+      className="staff-editor"
+      aria-labelledby={id}
+      onCancel={(event) => {
+        event.preventDefault()
+        close()
+      }}
+    >
+      <header>
+        <h2 id={id}>{title}</h2>
+        <Button onClick={close}>Close</Button>
+      </header>
+      {children}
+    </dialog>,
+    document.body,
+  )
+}
+
+export function SecretInput({
+  type: _type,
+  ...props
+}: ComponentProps<'input'>) {
+  const [visible, setVisible] = useState(false)
+  return (
+    <span className="staff-pin-input">
+      <input {...props} type={visible ? 'text' : 'password'} />
+      <button
+        type="button"
+        className="icon"
+        aria-label={visible ? 'Hide PIN' : 'Show PIN'}
+        onClick={() => setVisible((value) => !value)}
+      >
+        {visible ? <EyeOff size={17} /> : <Eye size={17} />}
+      </button>
+    </span>
+  )
+}
+
 export function GridTable({
   head,
   body,

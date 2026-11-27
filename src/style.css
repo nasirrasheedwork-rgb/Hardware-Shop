@@ -1844,3 +1844,21 @@ dialog .metrics {
   border-radius: 10px;
   display: grid;
 }
+
+.staff-pin-input {
+  position: relative;
+}
+.staff-pin-input input {
+  padding-inline-end: 42px;
+}
+.staff-pin-input button {
+  position: absolute;
+  inset-inline-end: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.scroll-table tbody tr:has(button[aria-current='true']) > td {
+  background: var(--indigo-soft);
+  border-bottom-color: var(--accent);
+}

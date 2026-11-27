@@ -24,7 +24,7 @@ import {
   Field,
   GridTable,
   InvoiceRows,
-  WorkflowPage,
+  SidePanel,
   Page,
   Panel,
   Print,
@@ -142,7 +142,7 @@ export function Documents({
       toast.error((e as Error).message)
     }
   }
-  const Frame = preview ? SlipPanel : WorkflowPage
+  const Frame = preview ? SlipPanel : SidePanel
   const linkedSale =
     doc?.kind === 'payment' && doc.data.invoice
       ? byId.get(doc.data.invoice)
@@ -397,6 +397,7 @@ export function Documents({
                 return [
                   <button
                     className="text-button"
+                    aria-current={doc?.id === r.id ? 'true' : undefined}
                     onClick={() => setParams({ document: r.id })}
                   >
                     <FileText size={16} />

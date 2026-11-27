@@ -12,7 +12,7 @@ test('checkout caps split payments and later Udhar collection credits the assign
       .getByRole('button', { name: 'Add bank account', exact: true })
       .click()
     await page
-      .locator('.workflow-page:visible')
+      .locator('.workflow-page:visible, dialog:modal')
       .getByLabel('Account name')
       .fill(name)
     await page.getByRole('button', { name: 'Save bank account' }).click()
@@ -32,19 +32,21 @@ test('checkout caps split payments and later Udhar collection credits the assign
   ).toBeVisible()
   await expect(page).toHaveURL((url) => url.pathname === '/sale')
   await expect(
-    page.locator('.workflow-page:visible').getByLabel('Phone', { exact: true }),
+    page
+      .locator('.workflow-page:visible, dialog:modal')
+      .getByLabel('Phone', { exact: true }),
   ).toHaveAttribute('required', '')
 
   await page
-    .locator('.workflow-page:visible')
+    .locator('.workflow-page:visible, dialog:modal')
     .getByLabel('Name', { exact: true })
     .fill('Bank Test Customer')
   await page
-    .locator('.workflow-page:visible')
+    .locator('.workflow-page:visible, dialog:modal')
     .getByLabel('Phone', { exact: true })
     .fill('03000000000')
   await page
-    .locator('.workflow-page:visible')
+    .locator('.workflow-page:visible, dialog:modal')
     .getByRole('button', { name: 'Add customer', exact: true })
     .click()
   await expect(page.getByText('Customer added', { exact: true })).toBeVisible()
@@ -71,19 +73,19 @@ test('checkout caps split payments and later Udhar collection credits the assign
     .getByLabel('Udhar collection bank')
     .selectOption({ label: 'Meezan Shop' })
   await page.keyboard.press('F8')
-  await expect(page.locator('.workflow-page:visible')).toContainText(
-    'Udhar collection bank Meezan Shop',
-  )
+  await expect(
+    page.locator('.workflow-page:visible, dialog:modal'),
+  ).toContainText('Udhar collection bank Meezan Shop')
   await expect(
     page
-      .locator('.workflow-page:visible')
+      .locator('.workflow-page:visible, dialog:modal')
       .getByRole('row')
       .filter({ has: page.getByRole('cell', { name: 'Balance', exact: true }) })
       .getByRole('cell', { name: 'Rs 35', exact: true }),
   ).toBeVisible()
 
   await page.getByRole('button', { name: 'Collect Udhar', exact: true }).click()
-  const payment = page.locator('.workflow-page:visible')
+  const payment = page.getByRole('dialog', { name: 'Record payment' })
   await expect(payment.getByLabel('Method')).toHaveValue('Bank')
   const assigned = await payment
     .getByLabel('Bank account')

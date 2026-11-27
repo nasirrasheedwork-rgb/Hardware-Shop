@@ -30,7 +30,8 @@ import {
   Empty,
   Field,
   GridTable,
-  WorkflowPage,
+  SidePanel,
+  SecretInput,
   SearchInput,
   Page,
   Panel,
@@ -364,7 +365,7 @@ export function Settings({
               {tab === 'Security' && (
                 <>
                   <Field label="Offline PIN (4–6 digits)">
-                    <input
+                    <SecretInput
                       name="pin"
                       pattern="[0-9]{4,6}"
                       inputMode="numeric"
@@ -478,7 +479,7 @@ export function Settings({
         </Panel>
       </div>
       {cat !== null && (
-        <WorkflowPage
+        <SidePanel
           title={cat ? 'Edit category' : 'Add category'}
           close={() => setCat(null)}
         >
@@ -511,10 +512,10 @@ export function Settings({
             </label>
             <button className="primary">Save category</button>
           </form>
-        </WorkflowPage>
+        </SidePanel>
       )}
       {confirm && (
-        <WorkflowPage title="Clear demo data" close={() => setConfirm(false)}>
+        <SidePanel title="Clear demo data" close={() => setConfirm(false)}>
           <p>Remove the sample records from this workspace?</p>
           <button
             className="primary"
@@ -523,7 +524,7 @@ export function Settings({
           >
             Clear sample records
           </button>
-        </WorkflowPage>
+        </SidePanel>
       )}
     </>
   )
@@ -569,7 +570,7 @@ function Backup({ session }: { session: Session }) {
         </label>
       </div>
       {file && (
-        <WorkflowPage title="Restore backup" close={() => setFile(null)}>
+        <SidePanel title="Restore backup" close={() => setFile(null)}>
           <p>Replace this device’s records with {file.name}?</p>
           <button
             className="primary"
@@ -578,7 +579,7 @@ function Backup({ session }: { session: Session }) {
           >
             Restore records
           </button>
-        </WorkflowPage>
+        </SidePanel>
       )}
     </>
   )

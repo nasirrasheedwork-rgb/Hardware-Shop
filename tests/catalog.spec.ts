@@ -9,7 +9,7 @@ test('subcategory edits persist and configured payment methods reach checkout', 
     .getByRole('button', { name: 'Add subcategory', exact: true })
     .click()
   await page
-    .locator('.workflow-page:visible')
+    .locator('.workflow-page:visible, dialog:modal')
     .getByLabel('Name')
     .fill('High strength')
   await page.getByRole('button', { name: 'Save subcategory' }).click()
@@ -20,7 +20,7 @@ test('subcategory edits persist and configured payment methods reach checkout', 
     .getByRole('button', { name: 'Edit High strength', exact: true })
     .click()
   await page
-    .locator('.workflow-page:visible')
+    .locator('.workflow-page:visible, dialog:modal')
     .getByLabel('Name')
     .fill('High early strength')
   await page.getByRole('button', { name: 'Save subcategory' }).click()
@@ -29,7 +29,7 @@ test('subcategory edits persist and configured payment methods reach checkout', 
   ).toBeVisible()
   await page.goto('/products')
   await page.getByRole('button', { name: 'Add product', exact: true }).click()
-  const product = page.locator('.workflow-page:visible')
+  const product = page.getByRole('dialog', { name: 'Add product' })
   await product.getByLabel('Name', { exact: true }).fill('Fast-setting cement')
   await product.getByLabel('SR number', { exact: true }).fill('FAST-1')
   await product

@@ -38,6 +38,7 @@ import {
   Field,
   GridTable,
   WorkflowPage,
+  SidePanel,
   SearchInput,
   Page,
   Panel,
@@ -89,6 +90,8 @@ export function Parties({
     [tab, setTab] = useState<'customer' | 'supplier'>(kind),
     [query, set] = useState(''),
     [editor, setEditor] = useState<string | null>(null),
+    [activeLedgerRow, setActiveLedgerRow] = useState(''),
+    [paymentParty, setPaymentParty] = useState(''),
     [pay, setPay] = useState(khata && params.get('action') === 'payment'),
     [from, setFrom] = useState(''),
     [to, setTo] = useState(''),
@@ -113,7 +116,8 @@ export function Parties({
         )
       : undefined
   const slipId = slip?.id
-  const selectSlip = (id: string) => {
+  const selectSlip = (id: string, ledgerRow = '') => {
+    setActiveLedgerRow(ledgerRow)
     setPrinting(false)
     setParams((current) => {
       const next = new URLSearchParams(current)
@@ -211,7 +215,7 @@ export function Parties({
         amount < 0 ? money(-amount) : '—',
         money(running),
       ]
-      return { cells, document, lines, productText }
+      return { cells, document, lines, productText, rowId: r.id }
     })
   const ledgerHead = [
     'Date',
@@ -242,7 +246,7 @@ export function Parties({
     openingRow,
     ...statement
       .filter((row) => matches(accountQuery, ...row.cells.map(String)))
-      .map(({ cells, document, lines, productText }) => {
+      .map(({ cells, document, lines, productText, rowId }) => {
         if (!customerAccount) return cells
         const [date, description, , reference, ...amounts] = cells
         return [
@@ -261,7 +265,13 @@ export function Parties({
             <button
               type="button"
               className="text-button"
-              onClick={() => selectSlip(document.id)}
+              aria-current={
+                slipId === document.id &&
+                (activeLedgerRow ? rowId === activeLedgerRow : lines.length > 0)
+                  ? 'true'
+                  : undefined
+              }
+              onClick={() => selectSlip(document.id, rowId)}
             >
               {reference}
             </button>
@@ -354,7 +364,12 @@ export function Parties({
         actions={
           <>
             {khata && (
-              <Button onClick={() => setPay(true)}>
+              <Button
+                onClick={() => {
+                  setPaymentParty('')
+                  setPay(true)
+                }}
+              >
                 <Wallet size={16} /> Record payment
               </Button>
             )}
@@ -434,7 +449,7 @@ export function Parties({
             <div className="actions">
               <Button
                 onClick={() => {
-                  choose(p.id)
+                  setPaymentParty(p.id)
                   setPay(true)
                 }}
               >
@@ -511,7 +526,7 @@ export function Parties({
           )}
         </Panel>
       )}
-      {party && !pay && editor === null && (
+      {party && (
         <WorkflowPage
           title={party.data.name || 'Account'}
           close={() => choose('')}
@@ -578,7 +593,13 @@ export function Parties({
                 </div>
               </div>
               <div className="actions">
-                <Button primary onClick={() => setPay(true)}>
+                <Button
+                  primary
+                  onClick={() => {
+                    setPaymentParty(party.id)
+                    setPay(true)
+                  }}
+                >
                   Record payment
                 </Button>
                 {session.owner && (
@@ -666,6 +687,9 @@ export function Parties({
                       dayLabel(r.data.date || shopDay()),
                       <button
                         className="text-button"
+                        aria-current={
+                          slipId === (r.data.ref || r.id) ? 'true' : undefined
+                        }
                         onClick={() => {
                           const id = r.data.ref || r.id
                           if (customerAccount) selectSlip(id)
@@ -695,7 +719,7 @@ export function Parties({
         </WorkflowPage>
       )}
       {editor !== null && (
-        <WorkflowPage
+        <SidePanel
           title={editor ? 'Edit contact' : 'Add contact'}
           close={() => setEditor(null)}
         >
@@ -760,21 +784,28 @@ export function Parties({
             </div>
             <button className="primary">Save contact</button>
           </form>
-        </WorkflowPage>
+        </SidePanel>
       )}
       {pay && (
-        <WorkflowPage title="Record payment" close={() => setPay(false)}>
+        <SidePanel
+          title="Record payment"
+          close={() => {
+            setPaymentParty('')
+            setPay(false)
+          }}
+        >
           <PaymentForm
-            key={party?.id || 'choose-account'}
+            key={paymentParty || party?.id || 'choose-account'}
             rows={all}
             records={rows}
             paymentMethods={availableMethods(rows).filter(
               (method) => method !== 'Cheque',
             )}
-            party={party?.id}
+            party={paymentParty || party?.id}
             initialInvoice={params.get('invoice') || undefined}
             session={session}
             onSave={(id, account) => {
+              setPaymentParty('')
               setPay(false)
               if (customerAccount) {
                 setPrinting(false)
@@ -783,7 +814,7 @@ export function Parties({
               } else nav('/slips?document=' + id)
             }}
           />
-        </WorkflowPage>
+        </SidePanel>
       )}
       {printing && party && (
         <Print
@@ -1203,7 +1234,7 @@ export function Expenses({ rows, session }: { rows: Row[]; session: Session }) {
         />
       </Panel>
       {add && (
-        <WorkflowPage title="Add expense" close={() => set(false)}>
+        <SidePanel title="Add expense" close={() => set(false)}>
           <form onSubmit={save}>
             <div className="form-grid">
               <Field label="Category">
@@ -1262,7 +1293,7 @@ export function Expenses({ rows, session }: { rows: Row[]; session: Session }) {
             </div>
             <button className="primary">Save expense</button>
           </form>
-        </WorkflowPage>
+        </SidePanel>
       )}
     </>
   )
@@ -1380,7 +1411,7 @@ export function CashBook({ rows, session }: { rows: Row[]; session: Session }) {
                 <b>{money(openingCash)}</b>
               </div>
               <div>
-                <span>Net cash movement today</span>
+                <span>Cash in minus cash out</span>
                 <b>{money(expected - openingCash)}</b>
               </div>
               <div>
