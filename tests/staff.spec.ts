@@ -12,7 +12,11 @@ test('owner creates staff and stock viewer cannot open owner or sales screens', 
     .click()
   await page.getByRole('button', { name: 'Add staff account' }).click()
   await page.getByLabel('Staff name').fill('Warehouse Staff')
-  await page.locator('select[name=role]').selectOption('stock')
+  const editor = page.getByRole('dialog', { name: 'Add staff account' })
+  await expect(editor.getByRole('button', { name: 'Close' })).toBeVisible()
+  await page.getByLabel('Role name').fill('Warehouse access')
+  await page.getByLabel('View products', { exact: true }).check()
+  await page.getByLabel('View stock movements', { exact: true }).check()
   await page.getByLabel('Staff PIN').fill('7461')
   await page.getByRole('button', { name: 'Save staff account' }).click()
   await expect(

@@ -1,6 +1,6 @@
-﻿import { useState, type FormEvent } from 'react'
+﻿import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { toast } from 'sonner'
-import { Button, Field, GridTable, WorkflowPage } from '../../components/ui'
+import { Button, Field, GridTable } from '../../components/ui'
 import { active, uid, type Row } from '../../lib/db'
 import { savePin } from '../../lib/sync'
 import { commit, type Session } from '../sales/transactions'
@@ -23,7 +23,64 @@ export const staffRoles = {
     paths: ['/products', '/movements', '/guide'],
   },
 }
-export type StaffRole = keyof typeof staffRoles
+const permissions = [
+  {
+    id: 'sales',
+    label: 'Sales and quotations',
+    paths: ['/sale', '/slips', '/quotes'],
+  },
+  {
+    id: 'accounts',
+    label: 'Customers and Udhar payments',
+    paths: ['/customers', '/khata'],
+  },
+  { id: 'products', label: 'View products', paths: ['/products'] },
+  { id: 'movements', label: 'View stock movements', paths: ['/movements'] },
+]
+
+export function staffAccess(row: Row) {
+  if (!row.data.staffRoleName) return staffRoles[staffRole(row)]
+  return {
+    label: row.data.staffRoleName,
+    paths: [
+      ...permissions
+        .filter((permission) =>
+          row.data.staffPermissions?.includes(permission.id),
+        )
+        .flatMap((permission) => permission.paths),
+      '/guide',
+    ],
+  }
+}
+
+function StaffPanel({
+  title,
+  close,
+  children,
+}: {
+  title: string
+  close: () => void
+  children: React.ReactNode
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    ref.current?.showModal()
+  }, [])
+  return (
+    <dialog
+      ref={ref}
+      className="staff-editor"
+      aria-labelledby="staff-editor-title"
+      onCancel={close}
+    >
+      <header>
+        <h2 id="staff-editor-title">{title}</h2>
+        <Button onClick={close}>Close</Button>
+      </header>
+      {children}
+    </dialog>
+  )
+}
 export const staffAccounts = (rows: Row[]) =>
   active(rows, 'settings').filter((row) => row.data.ref === 'staff')
 export const staffPinScope = (scope: string, id: string) =>
@@ -50,13 +107,16 @@ export function StaffManagement({
     if (!session.owner || session.cloud || !hasOwnerPin || saving) return
     const form = new FormData(event.currentTarget)
     const name = String(form.get('name') || '').trim()
-    const role = form.get('role')
+    const role = String(form.get('role') || '').trim()
+    const allowed = permissions
+      .filter((permission) => form.has(permission.id))
+      .map((permission) => permission.id)
     const pin = String(form.get('pin') || '')
     const id = current?.id || uid()
     setSaving(true)
     try {
-      if (!name || (role !== 'cashier' && role !== 'stock'))
-        throw Error('Enter a name and choose a role.')
+      if (!name || !role) throw Error('Enter a staff name and role name.')
+      if (!allowed.length) throw Error('Select at least one permission.')
       if ((!current || pin) && !/^\d{4,6}$/.test(pin))
         throw Error('Enter a 4–6 digit staff PIN.')
       if (pin) await savePin(staffPinScope(scope, id), pin)
@@ -68,7 +128,8 @@ export function StaffManagement({
             data: {
               ref: 'staff',
               name,
-              status: role,
+              staffRoleName: role,
+              staffPermissions: allowed,
               inactive: form.has('inactive'),
             },
           },
@@ -90,9 +151,8 @@ export function StaffManagement({
   return (
     <>
       <p>
-        Cashiers can handle sales and customer payments. Stock viewers can view
-        stock and movement history. Use the account menu to lock the workspace
-        and sign in as staff.
+        Name each role and select its permissions. Use the account menu to lock
+        the workspace and sign in as staff.
       </p>
       <Button primary onClick={() => setEditing('')}>
         Add staff account
@@ -101,7 +161,7 @@ export function StaffManagement({
         head={['Name', 'Role', 'Status', 'Actions']}
         body={accounts.map((row) => [
           row.data.name,
-          staffRoles[staffRole(row)].label,
+          staffAccess(row).label,
           row.data.inactive ? 'Inactive' : 'Active',
           <Button onClick={() => setEditing(row.id)}>
             Edit {row.data.name}
@@ -110,7 +170,7 @@ export function StaffManagement({
         empty="No staff accounts yet."
       />
       {editing !== null && (
-        <WorkflowPage
+        <StaffPanel
           title={current ? 'Edit staff account' : 'Add staff account'}
           close={() => setEditing(null)}
         >
@@ -118,15 +178,32 @@ export function StaffManagement({
             <Field label="Staff name">
               <input name="name" required defaultValue={current?.data.name} />
             </Field>
-            <Field label="Role">
-              <select
+            <Field label="Role name">
+              <input
                 name="role"
-                defaultValue={current ? staffRole(current) : 'cashier'}
-              >
-                <option value="cashier">Cashier</option>
-                <option value="stock">Stock viewer</option>
-              </select>
+                required
+                maxLength={60}
+                defaultValue={current ? staffAccess(current).label : ''}
+              />
             </Field>
+            <fieldset className="staff-permissions">
+              <legend>Permissions</legend>
+              {permissions.map((permission) => (
+                <label key={permission.id} className="check">
+                  <input
+                    type="checkbox"
+                    name={permission.id}
+                    defaultChecked={
+                      !!current &&
+                      permission.paths.every((path) =>
+                        staffAccess(current).paths.includes(path),
+                      )
+                    }
+                  />
+                  {permission.label}
+                </label>
+              ))}
+            </fieldset>
             <Field label={current ? 'New PIN (optional)' : 'Staff PIN'}>
               <input
                 name="pin"
@@ -148,7 +225,7 @@ export function StaffManagement({
               Save staff account
             </button>
           </form>
-        </WorkflowPage>
+        </StaffPanel>
       )}
     </>
   )

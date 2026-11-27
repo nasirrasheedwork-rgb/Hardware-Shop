@@ -40,6 +40,8 @@ export interface Data {
   subcategoryId?: string
   subcategories?: { id: string; name: string; inactive?: boolean }[]
   paymentMethods?: string[]
+  staffRoleName?: string
+  staffPermissions?: string[]
   brand?: string
   grade?: string
   unit?: string

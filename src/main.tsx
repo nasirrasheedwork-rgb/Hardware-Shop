@@ -66,8 +66,7 @@ import { cloud, login, startSync, verifyPin } from './lib/sync'
 import {
   staffAccounts,
   staffPinScope,
-  staffRole,
-  staffRoles,
+  staffAccess,
 } from './features/system/StaffManagement'
 import { Overview } from './features/reports/Overview'
 import { Reports } from './features/reports/Reports'
@@ -519,7 +518,7 @@ function Shell({
   const rows = result || [],
     shop = active(rows, 'settings').find((r) => r.data.ref === 'shop'),
     demo = mode === 'demo'
-  const role = staff ? staffRoles[staffRole(staff)] : undefined
+  const role = staff ? staffAccess(staff) : undefined
   const canVisit = (path: string) => !role || role.paths.includes(path)
   const displayName =
     staff?.data.name || user?.user_metadata.full_name?.split(' ')[0] || 'Owner'
