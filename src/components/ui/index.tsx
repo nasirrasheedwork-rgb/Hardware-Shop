@@ -7,6 +7,7 @@ import {
   useEffect,
   useRef,
   type ReactNode,
+  type KeyboardEvent as ReactKeyboardEvent,
 } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowLeft, PackageOpen, Search, Eye, EyeOff } from 'lucide-react'
@@ -216,20 +217,65 @@ export function SecretInput({
   )
 }
 
+function navigateTable(event: ReactKeyboardEvent<HTMLTableElement>) {
+  const { key, target } = event
+  if (
+    event.defaultPrevented ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey ||
+    !(target instanceof HTMLElement)
+  )
+    return
+  const control =
+    'button:not([disabled]), a[href], input:not([disabled]), select:not([disabled])'
+  if (!target.matches(control)) return
+  const cell = target.closest('td')
+  const row = cell?.closest('tr')
+  if (!cell || !row) return
+
+  let next: HTMLElement | null | undefined
+  if (key === 'ArrowUp' || key === 'ArrowDown') {
+    const adjacent =
+      key === 'ArrowUp' ? row.previousElementSibling : row.nextElementSibling
+    next =
+      adjacent?.children[cell.cellIndex]?.querySelector<HTMLElement>(control) ||
+      adjacent?.querySelector<HTMLElement>(control)
+  } else if (key === 'ArrowLeft' || key === 'ArrowRight') {
+    const fields = Array.from(row.querySelectorAll<HTMLElement>(control))
+    next = fields[fields.indexOf(target) + (key === 'ArrowLeft' ? -1 : 1)]
+  } else return
+
+  if (
+    key === 'ArrowDown' &&
+    !row.nextElementSibling &&
+    !next &&
+    event.currentTarget.closest('.stock-entry-grid')
+  )
+    return
+  event.preventDefault()
+  next?.focus()
+}
 export function GridTable({
   head,
   body,
   rowClassName,
+  keyboardNavigation = false,
   empty = 'No matching records.',
 }: {
   head: string[]
   body: ReactNode[][]
+  keyboardNavigation?: boolean
   rowClassName?: (row: ReactNode[]) => string | undefined
   empty?: string
 }) {
   return body.length ? (
     <div className="scroll-table">
-      <table>
+      <table
+        className={keyboardNavigation ? 'keyboard-table' : undefined}
+        onKeyDown={keyboardNavigation ? navigateTable : undefined}
+      >
         <thead>
           <tr>
             {head.map((h, i) => (

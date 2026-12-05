@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import type { ReactNode } from 'react'
 import { WeekFilter } from '../reports/WeekFilter'
 import { invoiceDue } from '../../lib/db/banks'
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { FileText, Plus, Printer, RotateCcw, Send } from 'lucide-react'
 import { toast } from 'sonner'
@@ -602,19 +602,55 @@ export function Documents({
               : 'Record the quantities being returned and any refund. The original slip stays in the register.'}
           </p>
           <form onSubmit={runReverse}>
-            {reversing !== 'void' &&
-              (doc.data.lines || []).map((l, i) => (
-                <Field key={i} label={l.name + ' · ' + l.qty + ' ' + l.unit}>
-                  <input
-                    name={'qty' + i}
-                    type="number"
-                    min="0"
-                    max={l.qty}
-                    step="any"
-                    defaultValue="0"
-                  />
-                </Field>
-              ))}
+            {reversing !== 'void' && (
+              <div className="scroll-table">
+                <table
+                  className="entry-grid return-grid"
+                  aria-label="Return items"
+                >
+                  <thead>
+                    <tr>
+                      {[
+                        'Product',
+                        'Unit',
+                        'Original quantity',
+                        'Rate',
+                        'Original amount',
+                        'Return quantity',
+                      ].map((label) => (
+                        <th key={label} scope="col">
+                          {label}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(doc.data.lines || []).map((line, index) => (
+                      <tr key={index}>
+                        <th scope="row">{line.name}</th>
+                        <td>{line.unit}</td>
+                        <td>{line.qty}</td>
+                        <td>{money(line.rate)}</td>
+                        <td>{money(line.total)}</td>
+                        <td>
+                          <input
+                            aria-label={'Return quantity for ' + line.name}
+                            name={'qty' + index}
+                            type="number"
+                            min="0"
+                            max={line.qty}
+                            step="any"
+                            defaultValue="0"
+                            autoFocus={index === 0}
+                            onFocus={(e) => e.currentTarget.select()}
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
             {reversing !== 'void' && (
               <Field label="Cash refunded or received">
                 <input
@@ -654,8 +690,22 @@ function SlipPanel({
   close: () => void
   children: ReactNode
 }) {
+  const panel = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (!panel.current?.contains(document.activeElement)) panel.current?.focus()
+  }, [])
   return (
-    <section aria-label="Slip details" className="khata-slip">
+    <section
+      ref={panel}
+      tabIndex={-1}
+      aria-label="Slip details"
+      className="khata-slip"
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') return
+        event.stopPropagation()
+        close()
+      }}
+    >
       <header>
         <h2>{title}</h2>
         <Button onClick={close}>Close</Button>

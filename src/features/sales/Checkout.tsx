@@ -1,10 +1,9 @@
 import { banks } from '../../lib/db/banks'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   Search,
   ShoppingCart,
   Plus,
-  Minus,
   Trash2,
   Printer,
   Pause,
@@ -99,6 +98,11 @@ export function Checkout({
       print: boolean
     }>(null)
   const [newCustomer, setNewCustomer] = useState(false)
+  const [productIndex, setProductIndex] = useState(-1)
+  const [editingProduct, setEditingProduct] = useState<number | null>(null)
+  const focusProductRow = useRef<number | null>(null)
+  const items = useRef<HTMLTableElement>(null)
+  const picker = useRef<HTMLDivElement>(null)
   const search = useRef<HTMLInputElement>(null),
     initialized = useRef(false),
     saving = useRef(false)
@@ -131,40 +135,49 @@ export function Checkout({
     const l = { ...line, ...update }
     return { ...l, total: Math.max(0, Math.round(l.qty * l.rate) - l.discount) }
   }
-  const add = (p: Row) => {
+  const add = (p: Row, focusProduct = true) => {
     const u = p.data.units?.[0]
     if (!u) return
+    if (focusProduct) focusProductRow.current = editingProduct ?? lines.length
     setLines((old) => {
-      const index = old.findIndex(
-        (l) => l.product === p.id && l.unit === u.unit,
-      )
-      if (index >= 0)
-        return old.map((l, i) =>
-          i === index ? recalc(l, { qty: l.qty + 1 }) : l,
-        )
-      return [
-        ...old,
-        recalc(
-          {
-            product: p.id,
-            name: p.data.name || '',
-            unit: u.unit,
-            qty: 1,
-            factor: u.factor,
-            rate: rateFor(u),
-            discount: 0,
-            total: 0,
-          },
-          {},
-        ),
-      ]
+      const previous = editingProduct === null ? undefined : old[editingProduct]
+      const line =
+        previous?.product === p.id
+          ? previous
+          : recalc(
+              {
+                product: p.id,
+                name: p.data.name || '',
+                unit: u.unit,
+                qty: previous?.qty ?? 1,
+                factor: u.factor,
+                rate: rateFor(u),
+                discount: 0,
+                total: 0,
+              },
+              {},
+            )
+      return editingProduct === null
+        ? [...old, line]
+        : old.map((entry, index) => (index === editingProduct ? line : entry))
     })
+    setEditingProduct(null)
+    setQuery('')
+    setProductIndex(-1)
   }
+  useLayoutEffect(() => {
+    const index = focusProductRow.current
+    if (index === null) return
+    focusProductRow.current = null
+    items.current?.tBodies[0]?.rows[index]
+      ?.querySelector<HTMLElement>('th[scope="row"]')
+      ?.focus()
+  }, [lines, editingProduct])
   useEffect(() => {
     if (initialized.current) return
     initialized.current = true
     const p = products.find((r) => r.id === params.get('product'))
-    if (p) add(p)
+    if (p) add(p, false)
   }, [])
   const changeLine = (index: number, values: Partial<Line>) =>
     setLines((old) => old.map((l, i) => (i === index ? recalc(l, values) : l)))
@@ -279,10 +292,24 @@ export function Checkout({
   }
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      if (document.querySelector('.workflow-page')) return
+      if (
+        e.defaultPrevented ||
+        document.querySelector('.workflow-page, dialog[open]')
+      )
+        return
       if (e.key === 'F4') {
         e.preventDefault()
         search.current?.focus()
+        search.current?.select()
+      }
+      if (e.key === 'F7') {
+        e.preventDefault()
+        const grid =
+          items.current?.querySelector('tr[data-product]:nth-last-child(2)') ||
+          items.current
+        grid
+          ?.querySelector<HTMLInputElement>('input[aria-label="Quantity"]')
+          ?.focus()
       }
       if (e.key === 'F8' || e.key === 'F9') {
         e.preventDefault()
@@ -292,6 +319,156 @@ export function Checkout({
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
   })
+  const productPicker = (
+    <div className="invoice-product-picker">
+      <label className="search-box">
+        <Search size={18} />
+        <input
+          ref={search}
+          autoFocus
+          placeholder="Search by name or SR…"
+          value={query}
+          onClick={() => setProductIndex(Math.max(0, productIndex))}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            setProductIndex(-1)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              if (editingProduct !== null) {
+                e.preventDefault()
+                e.stopPropagation()
+                focusProductRow.current = editingProduct
+                setEditingProduct(null)
+              }
+              setQuery('')
+              setProductIndex(-1)
+            }
+            if (
+              e.key === 'ArrowUp' &&
+              editingProduct === null &&
+              !query &&
+              productIndex < 0
+            ) {
+              const previousProduct =
+                items.current?.querySelector<HTMLInputElement>(
+                  'tr[data-product]:nth-last-child(2) th[scope="row"]',
+                )
+              if (previousProduct) {
+                e.preventDefault()
+                previousProduct.focus()
+                return
+              }
+            }
+            if (!found.length) return
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+              e.preventDefault()
+              const step = e.key === 'ArrowDown' ? 1 : -1
+              const next = Math.max(
+                0,
+                Math.min(found.length - 1, productIndex + step),
+              )
+              setProductIndex(next)
+              picker.current?.children[next]?.scrollIntoView({
+                block: 'nearest',
+              })
+            }
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              add(found[Math.max(0, productIndex)] || found[0])
+            }
+          }}
+        />
+        <kbd>F4</kbd>
+      </label>
+      <div
+        className={
+          query.trim() || productIndex >= 0
+            ? 'invoice-product-results open'
+            : 'invoice-product-results'
+        }
+      >
+        <div className="chips">
+          <button
+            className={!category ? 'selected' : ''}
+            onClick={() => {
+              setCategory('')
+              setProductIndex(-1)
+            }}
+          >
+            All materials
+          </button>
+          {categories.map((c) => (
+            <button
+              key={c.id}
+              className={category === c.id ? 'selected' : ''}
+              onClick={() => {
+                setCategory(c.id)
+                setProductIndex(-1)
+              }}
+            >
+              <i style={{ background: c.data.color }} />
+              {c.data.name}
+            </button>
+          ))}
+        </div>
+        <div className="picker-list" ref={picker}>
+          {found.length ? (
+            found.map((p, index) => {
+              const c = categories.find((c) => c.id === p.data.category),
+                qty = inventory.get(p.id)?.qty || 0
+              return (
+                <button
+                  className={
+                    productIndex === index
+                      ? 'picker-row selected'
+                      : 'picker-row'
+                  }
+                  aria-pressed={productIndex === index}
+                  tabIndex={-1}
+                  key={p.id}
+                  onClick={() => add(p)}
+                >
+                  <span
+                    className="avatar"
+                    style={{
+                      color: c?.data.color,
+                      background: (c?.data.color || '#64748b') + '22',
+                    }}
+                  >
+                    <Package size={19} />
+                  </span>
+                  <span>
+                    <b>{p.data.name}</b>
+                    <small>
+                      {p.data.code} · {c?.data.name}
+                    </small>
+                  </span>
+                  <Badge
+                    tone={
+                      qty <= 0
+                        ? 'danger'
+                        : qty < (p.data.min || 0)
+                          ? 'warning'
+                          : 'success'
+                    }
+                  >
+                    {Number(qty.toFixed(4))} {p.data.unit}
+                  </Badge>
+                  <strong>
+                    {money(p.data.units?.[0] ? rateFor(p.data.units[0]) : 0)}
+                  </strong>
+                  <Plus size={16} />
+                </button>
+              )
+            })
+          ) : (
+            <Empty text="No products match this search." />
+          )}
+        </div>
+      </div>
+    </div>
+  )
   return (
     <>
       <Page
@@ -316,115 +493,40 @@ export function Checkout({
         }
       />
       <div className="pos">
-        <section className="panel product-picker">
-          <label className="search-box">
-            <Search size={18} />
-            <input
-              ref={search}
-              autoFocus
-              placeholder="Search by name or SR…"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && found[0]) add(found[0])
-              }}
-            />
-            <kbd>F4</kbd>
-          </label>
-          <div className="chips">
-            <button
-              className={!category ? 'selected' : ''}
-              onClick={() => setCategory('')}
-            >
-              All materials
-            </button>
-            {categories.map((c) => (
-              <button
-                key={c.id}
-                className={category === c.id ? 'selected' : ''}
-                onClick={() => setCategory(c.id)}
-              >
-                <i style={{ background: c.data.color }} />
-                {c.data.name}
-              </button>
-            ))}
-          </div>
-          <div className="picker-list">
-            {found.length ? (
-              found.map((p) => {
-                const c = categories.find((c) => c.id === p.data.category),
-                  qty = inventory.get(p.id)?.qty || 0
-                return (
-                  <button
-                    className="picker-row"
-                    key={p.id}
-                    onClick={() => add(p)}
-                  >
-                    <span
-                      className="avatar"
-                      style={{
-                        color: c?.data.color,
-                        background: (c?.data.color || '#64748b') + '22',
-                      }}
-                    >
-                      <Package size={19} />
-                    </span>
-                    <span>
-                      <b>{p.data.name}</b>
-                      <small>
-                        {p.data.code} · {c?.data.name}
-                      </small>
-                    </span>
-                    <Badge
-                      tone={
-                        qty <= 0
-                          ? 'danger'
-                          : qty < (p.data.min || 0)
-                            ? 'warning'
-                            : 'success'
-                      }
-                    >
-                      {Number(qty.toFixed(4))} {p.data.unit}
-                    </Badge>
-                    <strong>
-                      {money(p.data.units?.[0] ? rateFor(p.data.units[0]) : 0)}
-                    </strong>
-                    <Plus size={16} />
-                  </button>
-                )
-              })
-            ) : (
-              <Empty text="No products match this search." />
-            )}
-          </div>
-        </section>
         <section className="panel bill">
           <header>
             <h2>
               <ShoppingCart size={20} />{' '}
               {purchase ? 'Purchase details' : 'Current bill'}
             </h2>
-            <Badge>{lines.length} items</Badge>
+            <span>
+              <kbd>F7</kbd> Edit quantity <Badge>{lines.length} items</Badge>
+            </span>
           </header>
-          <Field label={purchase ? 'Supplier' : 'Customer'}>
-            <select value={party} onChange={(e) => selectParty(e.target.value)}>
-              <option value="">
-                {purchase ? 'Select a supplier' : 'Walk-in'}
-              </option>
-              {parties
-                .filter((p) => !p.data.inactive)
-                .map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.data.name}
-                  </option>
-                ))}
-            </select>
-          </Field>
-          {!purchase && permitted(session, 'contacts') && (
-            <Button onClick={() => setNewCustomer(true)}>
-              <Plus size={14} /> Quick add customer
-            </Button>
-          )}
+          <div className="invoice-party">
+            <Field label={purchase ? 'Supplier' : 'Customer'}>
+              <select
+                value={party}
+                onChange={(e) => selectParty(e.target.value)}
+              >
+                <option value="">
+                  {purchase ? 'Select a supplier' : 'Walk-in'}
+                </option>
+                {parties
+                  .filter((p) => !p.data.inactive)
+                  .map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.data.name}
+                    </option>
+                  ))}
+              </select>
+            </Field>
+            {!purchase && permitted(session, 'contacts') && (
+              <Button onClick={() => setNewCustomer(true)}>
+                <Plus size={14} /> Quick add customer
+              </Button>
+            )}
+          </div>
           {selected && (
             <div className="bill-line-meta">
               <Badge>{selected.data.partyType || 'Supplier'}</Badge>
@@ -433,127 +535,6 @@ export function Checkout({
               </span>
             </div>
           )}
-          <div className="bill-lines">
-            {lines.length ? (
-              lines.map((l, i) => {
-                const p = products.find((p) => p.id === l.product)
-                return (
-                  <div className="bill-item" key={i}>
-                    <div className="bill-line-meta">
-                      <b>{l.name}</b>
-                      <button
-                        className="icon danger-text"
-                        aria-label="Remove line"
-                        onClick={() =>
-                          setLines((old) => old.filter((_, j) => j !== i))
-                        }
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    </div>
-                    <div className="form-grid compact">
-                      <Field label="Unit">
-                        <select
-                          aria-label="Unit"
-                          value={l.unit}
-                          onChange={(e) => {
-                            const u = p?.data.units?.find(
-                              (u) => u.unit === e.target.value,
-                            )
-                            if (u)
-                              changeLine(i, {
-                                unit: u.unit,
-                                factor: u.factor,
-                                rate: rateFor(u),
-                              })
-                          }}
-                        >
-                          {p?.data.units?.map((u) => (
-                            <option key={u.unit}>{u.unit}</option>
-                          ))}
-                        </select>
-                      </Field>
-                      <Field label="Qty">
-                        <span className="stepper">
-                          <button
-                            aria-label="Decrease quantity"
-                            onClick={() =>
-                              changeLine(i, { qty: Math.max(0.001, l.qty - 1) })
-                            }
-                          >
-                            <Minus size={13} />
-                          </button>
-                          <input
-                            aria-label="Quantity"
-                            type="number"
-                            min=".001"
-                            step="any"
-                            value={l.qty}
-                            onChange={(e) =>
-                              changeLine(i, { qty: Number(e.target.value) })
-                            }
-                          />
-                          <button
-                            aria-label="Increase quantity"
-                            onClick={() => changeLine(i, { qty: l.qty + 1 })}
-                          >
-                            <Plus size={13} />
-                          </button>
-                        </span>
-                      </Field>
-                      <Field label="Rate">
-                        <input
-                          type="number"
-                          min="0"
-                          step=".01"
-                          disabled={
-                            !(permitted(session, 'discounts') || purchase)
-                          }
-                          value={l.rate / 100}
-                          onChange={(e) =>
-                            changeLine(i, { rate: paisa(e.target.value) })
-                          }
-                        />
-                      </Field>
-                      {(permitted(session, 'discounts') || purchase) && (
-                        <Field label="Line discount">
-                          <input
-                            type="number"
-                            min="0"
-                            step=".01"
-                            value={l.discount / 100}
-                            onChange={(e) =>
-                              changeLine(i, { discount: paisa(e.target.value) })
-                            }
-                          />
-                        </Field>
-                      )}
-                    </div>
-                    <div className="bill-line-meta">
-                      <small
-                        className={
-                          (inventory.get(l.product)?.qty || 0) <
-                          l.qty * l.factor
-                            ? 'danger-text'
-                            : ''
-                        }
-                      >
-                        {Number(
-                          (
-                            (inventory.get(l.product)?.qty || 0) / l.factor
-                          ).toFixed(4),
-                        )}{' '}
-                        {l.unit} available
-                      </small>
-                      <strong>{money(l.total)}</strong>
-                    </div>
-                  </div>
-                )
-              })
-            ) : (
-              <Empty text="Add a material to start the bill." />
-            )}
-          </div>
           <details>
             <summary>
               <ChevronDown size={15} /> Charges, discount and delivery
@@ -824,6 +805,206 @@ export function Checkout({
               <Printer size={16} /> Save and print <kbd>F9</kbd>
             </button>
           </footer>
+          <div className="bill-lines invoice-grid-wrap">
+            <table
+              ref={items}
+              className="entry-grid"
+              aria-label="Invoice items"
+              onKeyDown={(event) => {
+                if (
+                  event.defaultPrevented ||
+                  event.altKey ||
+                  event.ctrlKey ||
+                  event.metaKey ||
+                  event.shiftKey
+                )
+                  return
+                const target = event.target
+                if (!(
+                  target instanceof HTMLInputElement ||
+                  target instanceof HTMLSelectElement ||
+                  (target instanceof HTMLElement &&
+                    target.matches('th[scope="row"]'))
+                ))
+                  return
+                const cell = target.closest('td, th')
+                const row = cell?.closest('tr[data-product]')
+                if (!row || !(cell instanceof HTMLTableCellElement)) return
+
+                let next: HTMLElement | null | undefined
+                const fields = Array.from(
+                  row.querySelectorAll<HTMLElement>(
+                    'th[scope="row"], input:not([readonly]):not([disabled]), select:not([disabled])',
+                  ),
+                )
+                const column = fields.indexOf(target)
+                if (
+                  event.key === 'Enter' &&
+                  target === cell &&
+                  cell.cellIndex === 0
+                ) {
+                  event.preventDefault()
+                  setQuery('')
+                  setProductIndex(0)
+                  setEditingProduct(
+                    (row as HTMLTableRowElement).sectionRowIndex,
+                  )
+                  return
+                }
+                if (event.key === 'ArrowLeft') next = fields[column - 1]
+                else if (event.key === 'ArrowRight') next = fields[column + 1]
+                else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+                  const sibling =
+                    event.key === 'ArrowUp'
+                      ? row.previousElementSibling
+                      : row.nextElementSibling
+                  next = sibling?.matches('.invoice-entry-row')
+                    ? search.current
+                    : cell.cellIndex === 0
+                      ? sibling?.querySelector<HTMLElement>('th[scope="row"]')
+                      : sibling?.children[
+                          cell.cellIndex
+                        ]?.querySelector<HTMLElement>(
+                          'input:not([readonly]):not([disabled]), select:not([disabled])',
+                        )
+                } else return
+
+                event.preventDefault()
+                next?.focus()
+              }}
+            >
+              <thead>
+                <tr>
+                  {[
+                    'Product',
+                    'In stock',
+                    'Unit',
+                    'Qty',
+                    'Rate',
+                    'Discount',
+                    'Amount',
+                    'Actions',
+                  ].map((label) => (
+                    <th key={label} scope="col">
+                      {label}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {lines.map((line, index) => {
+                  const product = products.find(
+                    (item) => item.id === line.product,
+                  )
+                  const stock =
+                    (inventory.get(line.product)?.qty || 0) / line.factor
+                  const editableRates =
+                    permitted(session, 'discounts') || purchase
+                  return (
+                    <tr key={index} data-product={line.product}>
+                      <th scope="row" tabIndex={-1}>
+                        {editingProduct === index ? productPicker : line.name}
+                      </th>
+                      <td className={stock < line.qty ? 'danger-text' : ''}>
+                        {Number(stock.toFixed(4))}
+                      </td>
+                      <td>
+                        <select
+                          aria-label="Unit"
+                          value={line.unit}
+                          onChange={(e) => {
+                            const unit = product?.data.units?.find(
+                              (item) => item.unit === e.target.value,
+                            )
+                            if (unit)
+                              changeLine(index, {
+                                unit: unit.unit,
+                                factor: unit.factor,
+                                rate: rateFor(unit),
+                              })
+                          }}
+                        >
+                          {product?.data.units?.map((unit) => (
+                            <option key={unit.unit}>{unit.unit}</option>
+                          ))}
+                        </select>
+                      </td>
+                      <td>
+                        <input
+                          aria-label="Quantity"
+                          type="number"
+                          min=".001"
+                          step="any"
+                          value={line.qty}
+                          onChange={(e) =>
+                            changeLine(index, { qty: Number(e.target.value) })
+                          }
+                          onFocus={(e) => e.currentTarget.select()}
+                        />
+                      </td>
+                      <td>
+                        <input
+                          aria-label="Rate"
+                          type="number"
+                          min="0"
+                          step=".01"
+                          readOnly={!editableRates}
+                          value={line.rate / 100}
+                          onChange={(e) =>
+                            changeLine(index, { rate: paisa(e.target.value) })
+                          }
+                          onFocus={(e) => e.currentTarget.select()}
+                        />
+                      </td>
+                      <td>
+                        {editableRates ? (
+                          <input
+                            aria-label="Line discount"
+                            type="number"
+                            min="0"
+                            step=".01"
+                            value={line.discount / 100}
+                            onChange={(e) =>
+                              changeLine(index, {
+                                discount: paisa(e.target.value),
+                              })
+                            }
+                            onFocus={(e) => e.currentTarget.select()}
+                          />
+                        ) : (
+                          money(line.discount)
+                        )}
+                      </td>
+                      <td>
+                        <strong>{money(line.total)}</strong>
+                      </td>
+                      <td>
+                        <button
+                          className="icon danger-text"
+                          aria-label="Remove line"
+                          onClick={() => {
+                            setEditingProduct(null)
+                            setQuery('')
+                            setProductIndex(-1)
+                            setLines((old) =>
+                              old.filter((_, position) => position !== index),
+                            )
+                            search.current?.focus()
+                          }}
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </td>
+                    </tr>
+                  )
+                })}
+                <tr key="new-item" className="invoice-entry-row">
+                  <td> {editingProduct === null && productPicker}</td>
+                  <td colSpan={7}></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </section>
       </div>
       {newCustomer && (

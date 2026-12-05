@@ -1,6 +1,7 @@
+import { StockEntry } from './StockEntry'
 import { WeekFilter } from '../reports/WeekFilter'
 import { categorySubcategories, subcategoryName } from './catalog'
-import { useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   Boxes,
@@ -87,8 +88,10 @@ export function Inventory({
     [adjust, setAdjust] = useState(false),
     [brand, setBrand] = useState(''),
     [sub, setSub] = useState('')
+  const catalogResults = useRef<HTMLDivElement>(null)
   const [params, setParams] = useSearchParams()
   const detail = params.get('product')
+  const adding = params.get('action') === 'add'
   const setDetail = (value: string) => {
     setDetailQuery('')
     setParams(value ? { product: value } : {})
@@ -197,7 +200,7 @@ export function Inventory({
               {grid ? 'Table' : 'Grid'}
             </Button>
             {permitted(session, 'stock-edit') && (
-              <Button primary onClick={() => setEdit('')}>
+              <Button primary onClick={() => setParams({ action: 'add' })}>
                 <Plus size={16} /> Add product
               </Button>
             )}
@@ -240,6 +243,18 @@ export function Inventory({
               placeholder="Search by name, SR or brand…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && found[0]) {
+                  event.preventDefault()
+                  setDetail(found[0].id)
+                }
+                if (event.key === 'ArrowDown') {
+                  event.preventDefault()
+                  catalogResults.current
+                    ?.querySelector<HTMLElement>('button')
+                    ?.focus()
+                }
+              }}
             />
           </label>
           <select
@@ -308,69 +323,91 @@ export function Inventory({
             </button>
           ))}
         </div>
-        {grid ? (
-          <div className="product-grid">
-            {found.length ? (
-              found.slice(0, 300).map((p) => (
-                <button
-                  className="product-tile"
-                  key={p.id}
-                  onClick={() => setDetail(p.id)}
-                >
-                  <ProductAvatar
-                    row={p}
-                    category={categories.find((c) => c.id === p.data.category)}
-                  />
-                  <strong>{p.data.name}</strong>
-                  <small>{p.data.code}</small>
-                  <progress
-                    max={Math.max(p.data.min || 1, st(p))}
-                    value={Math.max(0, st(p))}
-                  />
-                  <div className="bill-line-meta">
-                    <Badge tone={tone(p)}>
-                      {Number(st(p).toFixed(4))} {p.data.unit}
-                    </Badge>
-                    <strong>{money(p.data.units?.[0]?.retail)}</strong>
-                  </div>
-                </button>
-              ))
-            ) : (
-              <Empty text="No products match these filters." />
-            )}
-          </div>
-        ) : (
-          <GridTable
-            head={['Material', 'Category', 'Stock', 'Retail', 'Status']}
-            body={found.slice(0, 500).map((p) => {
-              const c = categories.find((c) => c.id === p.data.category)
-              return [
-                <button
-                  className="text-button person"
-                  onClick={() => setDetail(p.id)}
-                >
-                  <ProductAvatar row={p} category={c} />
-                  <span>
+        <div ref={catalogResults}>
+          {grid ? (
+            <div
+              className="product-grid"
+              onKeyDown={(event) => {
+                if (!(event.target instanceof HTMLButtonElement)) return
+                if (
+                  !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(
+                    event.key,
+                  )
+                )
+                  return
+                event.preventDefault()
+                const next =
+                  event.key === 'ArrowLeft' || event.key === 'ArrowUp'
+                    ? event.target.previousElementSibling
+                    : event.target.nextElementSibling
+                if (next instanceof HTMLButtonElement) next.focus()
+              }}
+            >
+              {found.length ? (
+                found.slice(0, 300).map((p) => (
+                  <button
+                    className="product-tile"
+                    key={p.id}
+                    onClick={() => setDetail(p.id)}
+                  >
+                    <ProductAvatar
+                      row={p}
+                      category={categories.find(
+                        (c) => c.id === p.data.category,
+                      )}
+                    />
                     <strong>{p.data.name}</strong>
                     <small>{p.data.code}</small>
-                  </span>
-                </button>,
-                c?.data.name,
-                Number(st(p).toFixed(4)) + ' ' + p.data.unit,
-                money(p.data.units?.[0]?.retail),
-                <Badge tone={tone(p)}>
-                  {p.data.inactive
-                    ? 'Inactive'
-                    : tone(p) === 'danger'
-                      ? 'Out of stock'
-                      : tone(p) === 'warning'
-                        ? 'Low stock'
-                        : 'In stock'}
-                </Badge>,
-              ]
-            })}
-          />
-        )}
+                    <progress
+                      max={Math.max(p.data.min || 1, st(p))}
+                      value={Math.max(0, st(p))}
+                    />
+                    <div className="bill-line-meta">
+                      <Badge tone={tone(p)}>
+                        {Number(st(p).toFixed(4))} {p.data.unit}
+                      </Badge>
+                      <strong>{money(p.data.units?.[0]?.retail)}</strong>
+                    </div>
+                  </button>
+                ))
+              ) : (
+                <Empty text="No products match these filters." />
+              )}
+            </div>
+          ) : (
+            <GridTable
+              keyboardNavigation
+              head={['Material', 'Category', 'Stock', 'Retail', 'Status']}
+              body={found.slice(0, 500).map((p) => {
+                const c = categories.find((c) => c.id === p.data.category)
+                return [
+                  <button
+                    className="text-button person"
+                    onClick={() => setDetail(p.id)}
+                  >
+                    <ProductAvatar row={p} category={c} />
+                    <span>
+                      <strong>{p.data.name}</strong>
+                      <small>{p.data.code}</small>
+                    </span>
+                  </button>,
+                  c?.data.name,
+                  Number(st(p).toFixed(4)) + ' ' + p.data.unit,
+                  money(p.data.units?.[0]?.retail),
+                  <Badge tone={tone(p)}>
+                    {p.data.inactive
+                      ? 'Inactive'
+                      : tone(p) === 'danger'
+                        ? 'Out of stock'
+                        : tone(p) === 'warning'
+                          ? 'Low stock'
+                          : 'In stock'}
+                  </Badge>,
+                ]
+              })}
+            />
+          )}
+        </div>
       </Panel>
       {selected && (
         <WorkflowPage
@@ -380,6 +417,16 @@ export function Inventory({
           <p>
             {selected.data.code} · {selected.data.brand} {selected.data.note}
           </p>
+          {selected.data.driver && <p>Driver name {selected.data.driver}</p>}
+          {selected.data.weightKg !== undefined && (
+            <p>Weight {selected.data.weightKg} kg</p>
+          )}
+          {selected.data.customFields?.map((field, index) => (
+            <p key={index}>
+              <strong>{field.label}</strong> {field.value}
+            </p>
+          ))}
+
           <div className="actions">
             <Button primary onClick={() => nav('/sale?product=' + selected.id)}>
               Sell this
@@ -481,6 +528,9 @@ export function Inventory({
           />
         </WorkflowPage>
       )}
+      {adding && permitted(session, 'stock-edit') && (
+        <StockEntry rows={rows} session={session} close={() => setParams({})} />
+      )}
       {edit !== null && (
         <ProductEditor
           key={edit}
@@ -494,7 +544,7 @@ export function Inventory({
         <SidePanel title="Stock adjustment" close={() => setAdjust(false)}>
           <form onSubmit={configure}>
             <Field label={'Change in ' + selected?.data.unit}>
-              <input name="qty" type="number" step="any" required />
+              <input name="qty" type="number" step="any" required autoFocus />
             </Field>
             <Field label="Reason">
               <select name="reason">
@@ -957,51 +1007,61 @@ export function Rates({ rows, session }: { rows: Row[]; session: Session }) {
               Print rate list
             </Button>
             <Button primary onClick={() => void save()}>
-              Save changes
+              Save changes <kbd>F8</kbd>
             </Button>
           </>
         }
       />
-      <Panel title="Rates by category">
-        <div className="toolbar">
-          <SearchInput
-            label="Search materials or SR"
-            value={query}
-            onChange={setQuery}
-          />
-          <select
-            aria-label="Category"
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-          >
-            <option value="">All categories</option>
-            {cats.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.data.name}
-              </option>
-            ))}
-          </select>
-          <Link to="/products">Manage products</Link>
-        </div>
-        <GridTable
-          head={[
-            'Material',
-            'Unit',
-            'Retail',
-            'Wholesale',
-            'Special',
-            'Purchase',
-          ]}
-          body={products.flatMap((p) =>
-            (p.data.units || []).map((u, i) => [
-              p.data.name,
-              u.unit,
-              ...(['retail', 'wholesale', 'special', 'purchase'] as const).map(
-                (k) => {
+      <div
+        onKeyDown={(event) => {
+          if (event.key !== 'F8' || event.repeat) return
+          event.preventDefault()
+          void save()
+        }}
+      >
+        <Panel title="Rates by category">
+          <div className="toolbar">
+            <SearchInput
+              label="Search materials or SR"
+              value={query}
+              onChange={setQuery}
+            />
+            <select
+              aria-label="Category"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+            >
+              <option value="">All categories</option>
+              {cats.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.data.name}
+                </option>
+              ))}
+            </select>
+            <Link to="/products">Manage products</Link>
+          </div>
+          <GridTable
+            keyboardNavigation
+            head={[
+              'Material',
+              'Unit',
+              'Retail',
+              'Wholesale',
+              'Special',
+              'Purchase',
+            ]}
+            body={products.flatMap((p) =>
+              (p.data.units || []).map((u, i) => [
+                p.data.name,
+                u.unit,
+                ...(
+                  ['retail', 'wholesale', 'special', 'purchase'] as const
+                ).map((k) => {
                   const key = p.id + '|' + i + '|' + k
                   return (
                     <input
                       aria-label={p.data.name + ' ' + u.unit + ' ' + k}
+                      onFocus={(event) => event.currentTarget.select()}
                       className={draft[key] !== undefined ? 'changed' : ''}
                       type="number"
                       min="0"
@@ -1012,12 +1072,12 @@ export function Rates({ rows, session }: { rows: Row[]; session: Session }) {
                       }
                     />
                   )
-                },
-              ),
-            ]),
-          )}
-        />
-      </Panel>
+                }),
+              ]),
+            )}
+          />
+        </Panel>
+      </div>
       {printing && (
         <Print
           shop={active(rows, 'settings').find((r) => r.data.ref === 'shop')}

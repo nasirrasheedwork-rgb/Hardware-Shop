@@ -1874,3 +1874,129 @@ dialog .metrics {
     background: #eee;
   }
 }
+
+.pos {
+  grid-template-columns: minmax(0, 1fr);
+}
+.pos .product-picker,
+.pos .bill {
+  max-height: none;
+}
+.pos .picker-list {
+  max-height: 132px;
+  overflow: auto;
+}
+.picker-row.selected {
+  background: var(--indigo-soft);
+  border-color: var(--link);
+}
+.entry-grid {
+  min-width: 680px;
+}
+.entry-grid th[scope='row'] {
+  background: transparent;
+  color: var(--text);
+}
+.entry-grid :is(input, select) {
+  min-width: 72px;
+}
+.entry-grid tr:focus-within > :is(td, th) {
+  background: var(--indigo-soft);
+}
+
+.invoice-party {
+  display: flex;
+  align-items: end;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.invoice-party > label {
+  flex: 0 1 360px;
+}
+.invoice-grid-wrap {
+  overflow: visible;
+}
+.invoice-grid-wrap .entry-grid {
+  table-layout: fixed;
+}
+.invoice-grid-wrap th:first-child {
+  width: 32%;
+}
+.invoice-grid-wrap th:nth-child(2),
+.invoice-grid-wrap th:last-child {
+  width: 8%;
+}
+.invoice-product-picker {
+  position: relative;
+}
+.invoice-product-results {
+  display: none;
+  position: absolute;
+  z-index: 5;
+  bottom: calc(100% + 4px);
+  inset-inline-start: 0;
+  width: min(520px, 80vw);
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.invoice-product-picker:focus-within .invoice-product-results.open {
+  display: block;
+}
+.invoice-product-results .chips {
+  margin-bottom: 6px;
+}
+@media (max-width: 760px) {
+  .invoice-grid-wrap {
+    overflow-x: auto;
+  }
+  .invoice-product-results {
+    position: static;
+    width: 100%;
+  }
+}
+
+.pos .bill footer {
+  position: static;
+  margin-bottom: 10px;
+}
+
+.keyboard-table tr:focus-within > td {
+  background: var(--indigo-soft);
+}
+
+.stock-entry-grid table {
+  min-width: 1120px;
+}
+.stock-product-cell {
+  min-width: 210px;
+}
+.stock-product-options {
+  position: fixed;
+  z-index: 40;
+  display: grid;
+  gap: 3px;
+  overflow-y: auto;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.stock-product-options .picker-row {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  width: 100%;
+}
+.stock-product-options .picker-row small {
+  display: block;
+  color: var(--muted);
+}
+.stock-product-options {
+  overflow-x: hidden;
+}
+.stock-product-options button.selected {
+  background: var(--indigo-soft);
+  border-color: var(--link);
+}

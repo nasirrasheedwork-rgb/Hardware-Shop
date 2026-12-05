@@ -90,6 +90,8 @@ export interface Data {
   }[]
   vehicle?: string
   driver?: string
+  weightKg?: number
+  customFields?: { label: string; value: string }[]
   site?: string
   cheque?: string
   due?: string
